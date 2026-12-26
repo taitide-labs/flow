@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/taitide-labs/flow/compare/v0.2.1...v0.3.0) (2026-12-26)
+
+
+### Features
+
+* adopt libavoid orthogonal edge routing and refine causal wire UX ([@superxxl](https://github.com/superxxl)) ([a5adb51](https://github.com/taitide-labs/flow/commit/a5adb5156509a8d27d7762bde413140223905ea9))
+
 ## [0.2.1](https://github.com/taitide-labs/flow/compare/v0.2.0...v0.2.1) (2026-12-26)
 
 
