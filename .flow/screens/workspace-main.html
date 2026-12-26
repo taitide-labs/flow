@@ -2,11 +2,24 @@
   .ah-shell {
     display: grid;
     grid-template-columns: 248px minmax(0, 1fr) 410px;
-    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
     background: var(--fl-bg);
   }
   @media (max-width: 1020px) {
-    .ah-shell { grid-template-columns: 220px minmax(0, 1fr); }
+    .ah-shell {
+      grid-template-columns: 220px minmax(0, 1fr);
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+    .ah-sidebar, .ah-main, .ah-workbench {
+      height: auto !important;
+      overflow: visible !important;
+    }
+    .ah-stream, .ah-wb-body {
+      overflow: visible !important;
+    }
     .ah-workbench { grid-column: 1 / -1; border-left: none !important; border-top: 1px solid var(--fl-border); }
   }
   @media (max-width: 640px) {
@@ -17,7 +30,7 @@
     .ah-topbar { padding: 10px 14px !important; }
   }
 
-  /* 左栏：对话列表 */
+  /* 左栏：对话列表（独立滚动，不被中栏撑动） */
   .ah-sidebar {
     background: var(--fl-surface);
     border-right: 1px solid var(--fl-border);
@@ -25,6 +38,9 @@
     flex-direction: column;
     padding: 14px 12px;
     gap: 12px;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
   }
   .ah-brand {
     display: flex;
@@ -112,24 +128,25 @@
     color: var(--fl-muted);
   }
 
-  /* 中栏：对话流与输入框 */
+  /* 中栏：对话流与输入框（顶栏与输入框固定，仅对话流内部滚动） */
   .ah-main {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background: var(--fl-bg);
   }
   .ah-topbar {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     padding: 12px 18px;
     border-bottom: 1px solid var(--fl-border);
-    position: sticky;
-    top: 0;
-    background: color-mix(in srgb, var(--fl-bg) 92%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--fl-bg);
     z-index: 5;
   }
   .ah-topbar-title {
@@ -146,6 +163,8 @@
   }
   .ah-stream {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     padding: 18px 20px 24px;
     display: flex;
     flex-direction: column;
@@ -217,10 +236,10 @@
     font-size: 12px;
   }
   .ah-composer-wrap {
-    position: sticky;
-    bottom: 0;
+    flex-shrink: 0;
     padding: 12px 18px 16px;
-    background: linear-gradient(to top, var(--fl-bg) 82%, transparent);
+    border-top: 1px solid var(--fl-border);
+    background: var(--fl-bg);
   }
   .ah-composer {
     border: 1px solid var(--fl-border);
@@ -249,15 +268,19 @@
     gap: 8px;
   }
 
-  /* 右栏：代码差异 / 终端 */
+  /* 右栏：代码差异 / 终端（顶部 Tab 与底部审批条固定，仅主体内部滚动） */
   .ah-workbench {
     border-left: 1px solid var(--fl-border);
     background: var(--fl-surface);
     display: flex;
     flex-direction: column;
     min-width: 0;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
   .ah-wb-tabs {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -289,6 +312,8 @@
   }
   .ah-wb-body {
     flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     padding: 14px;
     display: flex;
     flex-direction: column;
@@ -322,6 +347,7 @@
   .ah-line-add { background: color-mix(in srgb, var(--fl-success) 12%, transparent); color: var(--fl-success); }
   .ah-line-ctx { color: var(--fl-muted); }
   .ah-diff-actions {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -329,7 +355,6 @@
     padding: 12px 14px;
     border-top: 1px solid var(--fl-border);
     background: var(--fl-bg);
-    margin-top: auto;
   }
   .ah-term {
     background: #0D1017;
