@@ -3,11 +3,8 @@ import {
   Expand,
   Globe,
   Laptop,
-  MessageSquarePlus,
   Monitor,
   MousePointerClick,
-  Play,
-  ScanEye,
   Smartphone,
   Tablet,
 } from "lucide-react";
@@ -50,14 +47,11 @@ interface ScreenFrameProps {
   onDragStart: (e: React.PointerEvent) => void;
   onChangeViewport: (vp: ViewportId) => void;
   onToggleInteract: () => void;
-  onToggleCommentMode: () => void;
-  onToggleXRay: () => void;
   onFocusScreen: () => void;
   onHoverFlowBinding: (
     binding: { screenId: string; flowId: string; nodeId: string } | null,
   ) => void;
   onSelectFlowNode: (nodeId: string) => void;
-  onTriggerWalkthrough: (nodeId: string) => void;
   onSelectComment: (commentId: string) => void;
   onRegisterIframe: (screenId: string, el: HTMLIFrameElement | null) => void;
 }
@@ -101,12 +95,9 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   onDragStart,
   onChangeViewport,
   onToggleInteract,
-  onToggleCommentMode,
-  onToggleXRay,
   onFocusScreen,
   onHoverFlowBinding,
   onSelectFlowNode,
-  onTriggerWalkthrough,
   onSelectComment,
   onRegisterIframe,
 }) => {
@@ -541,8 +532,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                   onMouseLeave={() => onHoverFlowBinding(null)}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isCmd) onTriggerWalkthrough(binding.nodeId);
-                    else onSelectFlowNode(binding.nodeId);
+                    onSelectFlowNode(binding.nodeId);
                   }}
                   style={{
                     position: "absolute",
@@ -565,7 +555,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                     zIndex: 10,
                   }}
                 >
-                  {isCmd && <Play size={9} />}
                   <span>{binding.title}</span>
                 </button>
               );
@@ -691,24 +680,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             onClick={onToggleInteract}
           >
             <MousePointerClick size={16} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${tool === "comment" ? "is-brand" : ""}`}
-            data-tip="批注 (C)"
-            data-tip-side="right"
-            onClick={onToggleCommentMode}
-          >
-            <MessageSquarePlus size={16} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${xray ? "is-brand" : ""}`}
-            data-tip="流程透视 (X)"
-            data-tip-side="right"
-            onClick={onToggleXRay}
-          >
-            <ScanEye size={16} />
           </button>
           <button
             type="button"

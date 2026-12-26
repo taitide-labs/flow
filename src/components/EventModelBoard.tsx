@@ -8,7 +8,6 @@ import {
   Link2,
   MessageSquare,
   Play,
-  ScanEye,
   Zap,
 } from "lucide-react";
 import type {
@@ -27,7 +26,6 @@ interface EventModelBoardProps {
   layout: EventBoardLayout;
   comments: ReviewComment[];
   isSelected: boolean;
-  xray: boolean;
   isCommentMode: boolean;
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
@@ -38,7 +36,6 @@ interface EventModelBoardProps {
   onDragBoardStart: (e: React.PointerEvent) => void;
   onResizeBoardStart: (e: React.PointerEvent, corner: ResizeCorner) => void;
   onFocusBoard: () => void;
-  onToggleXRay: () => void;
   onSelectNode: (nodeId: string) => void;
   onCommentNode: (node: EventNode) => void;
   onSelectHotspot: (hotspot: EventHotspot) => void;
@@ -96,7 +93,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   layout,
   comments,
   isSelected,
-  xray,
   isCommentMode,
   selectedNodeId,
   hoveredNodeId,
@@ -107,7 +103,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   onDragBoardStart,
   onResizeBoardStart,
   onFocusBoard,
-  onToggleXRay,
   onSelectNode,
   onCommentNode,
   onSelectHotspot,
@@ -697,15 +692,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
             onClick={onFocusBoard}
           >
             <Expand size={16} />
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${xray ? "is-brand" : ""}`}
-            data-tip="流程透视 (X)"
-            data-tip-side="right"
-            onClick={onToggleXRay}
-          >
-            <ScanEye size={16} />
           </button>
         </div>
       )}

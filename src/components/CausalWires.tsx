@@ -7,9 +7,10 @@ import {
   type EventNode,
   type FlowScreen,
   type IframeDomRect,
+  type RoutePoint,
   type ViewportId,
 } from "@shared/types";
-import type { EventBoardLayout, NodeBox } from "@/canvas/eventLayout";
+import type { EventBoardLayout } from "@/canvas/eventLayout";
 import { SCREEN_CHROME_HEIGHT, SCREEN_HEADER_HEIGHT } from "./ScreenFrame";
 
 export interface ResolvedScreenGeometry {
@@ -27,13 +28,13 @@ export interface FocusedDomWire {
 interface CausalWiresProps {
   model: EventModel;
   layout: EventBoardLayout;
+  routedEdges?: Record<string, RoutePoint[]>;
   screens: ResolvedScreenGeometry[];
   flowRectsByScreen: Record<string, Record<string, IframeDomRect>>;
-  activeNodeIds: Set<string> | null;
   activeEdgeIds: Set<string> | null;
   visitedEdgeIds?: Set<string> | null;
   focusedDomWires: FocusedDomWire[];
-  isPulsing: boolean;
+  showRestingEdges: boolean;
 }
 
 type EdgePaletteKey = "cmd" | "evt" | "rm" | "auto";
@@ -56,13 +57,8 @@ function edgePaletteFor(fromNode: EventNode, edge: EventEdge): EdgePaletteKey {
   return "auto";
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
-
-function buildRoundedOrthogonalPath(rawPoints: Point[], radius = 10): string {
-  const pts: Point[] = [];
+function buildRoundedOrthogonalPath(rawPoints: RoutePoint[], radius = 10): string {
+  const pts: RoutePoint[] = [];
   for (const p of rawPoints) {
     const prev = pts[pts.length - 1];
     if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.5) {
@@ -104,120 +100,67 @@ function buildRoundedOrthogonalPath(rawPoints: Point[], radius = 10): string {
   return d;
 }
 
-interface RoutedEdge {
+function findLongestSegmentMidpoint(points: RoutePoint[]): RoutePoint | undefined {
+  if (points.length < 2) return undefined;
+  let bestLen = -1;
+  let best: RoutePoint = {
+    x: (points[0].x + points[1].x) / 2,
+    y: (points[0].y + points[1].y) / 2,
+  };
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > bestLen) {
+      bestLen = len;
+      best = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+  }
+  return best;
+}
+
+interface RenderedEdge {
   edge: EventEdge;
   palette: EdgePaletteKey;
   path: string;
   crossSlice: boolean;
-  labelPoint?: Point;
+  labelPoint?: RoutePoint;
 }
 
-function portX(box: NodeBox, list: EventEdge[], edgeId: string): number {
-  const idx = list.findIndex((e) => e.id === edgeId);
-  const count = Math.max(1, list.length);
-  const pad = 26;
-  if (count === 1) return box.x + box.width / 2;
-  const span = Math.max(20, box.width - pad * 2);
-  return box.x + pad + (span * idx) / (count - 1);
-}
+function resolveRenderedEdges(
+  model: EventModel,
+  layout: EventBoardLayout,
+  routedEdges?: Record<string, RoutePoint[]>,
+): RenderedEdge[] {
+  const results: RenderedEdge[] = [];
+  const scale = layout.scale;
 
-function routeEventEdges(model: EventModel, layout: EventBoardLayout): RoutedEdge[] {
-  const outByNode = new Map<string, EventEdge[]>();
-  const inByNode = new Map<string, EventEdge[]>();
-
-  const validEdges = model.edges.filter((e) => layout.nodes[e.from] && layout.nodes[e.to]);
-
-  for (const e of validEdges) {
-    if (!outByNode.has(e.from)) outByNode.set(e.from, []);
-    outByNode.get(e.from)!.push(e);
-    if (!inByNode.has(e.to)) inByNode.set(e.to, []);
-    inByNode.get(e.to)!.push(e);
-  }
-
-  for (const [, list] of outByNode) {
-    list.sort((a, b) => layout.nodes[a.to].x - layout.nodes[b.to].x);
-  }
-  for (const [, list] of inByNode) {
-    list.sort((a, b) => layout.nodes[a.from].x - layout.nodes[b.from].x);
-  }
-
-  const channelTracks = new Map<number, number>();
-  const allocateTrack = (baseY: number, dir: 1 | -1): number => {
-    const bucket = Math.round(baseY / 16) * 16;
-    const used = channelTracks.get(bucket) ?? 0;
-    channelTracks.set(bucket, used + 1);
-    const step = 6;
-    const offset = Math.floor(used / 2) * step * (used % 2 === 0 ? dir : -dir);
-    return baseY + offset;
-  };
-
-  const results: RoutedEdge[] = [];
-
-  for (const edge of validEdges) {
+  for (const edge of model.edges) {
     const from = layout.nodes[edge.from];
     const to = layout.nodes[edge.to];
+    if (!from || !to) continue;
+
     const palette = edgePaletteFor(from.node, edge);
     const crossSlice = from.node.sliceId !== to.node.sliceId;
+    const basePoints = routedEdges?.[edge.id];
 
-    const goingDown = to.y > from.y + 8;
-    const goingUp = to.y < from.y - 8;
+    const points: RoutePoint[] =
+      basePoints && basePoints.length >= 2
+        ? basePoints.map((pt) => ({
+            x: model.x + pt.x * scale,
+            y: model.y + pt.y * scale,
+          }))
+        : [
+            { x: from.x + from.width / 2, y: from.y + from.height / 2 },
+            { x: to.x + to.width / 2, y: to.y + to.height / 2 },
+          ];
 
-    const x1 = portX(from, outByNode.get(edge.from) ?? [edge], edge.id);
-    const x2 = portX(to, inByNode.get(edge.to) ?? [edge], edge.id);
-
-    const y1 = goingDown ? from.y + from.height : goingUp ? from.y : from.y + from.height / 2;
-    const y2 = goingDown ? to.y : goingUp ? to.y + to.height : to.y + to.height / 2;
-
-    let points: Point[];
-
-    if (Math.abs(x1 - x2) < 6 && !crossSlice) {
-      points = [
-        { x: x1, y: y1 },
-        { x: x2, y: y2 },
-      ];
-    } else if (goingDown || goingUp) {
-      const rawChannelY = goingDown ? from.y + from.height + 14 : from.y - 14;
-      const channelY = allocateTrack(rawChannelY, goingDown ? 1 : -1);
-
-      if (crossSlice && Math.abs(y2 - y1) > 130) {
-        const targetEntryY = allocateTrack(
-          goingDown ? to.y - 14 : to.y + to.height + 14,
-          goingDown ? -1 : 1,
-        );
-        const midX = to.x > from.x ? to.x - 11 : to.x + to.width + 11;
-        points = [
-          { x: x1, y: y1 },
-          { x: x1, y: channelY },
-          { x: midX, y: channelY },
-          { x: midX, y: targetEntryY },
-          { x: x2, y: targetEntryY },
-          { x: x2, y: y2 },
-        ];
-      } else {
-        points = [
-          { x: x1, y: y1 },
-          { x: x1, y: channelY },
-          { x: x2, y: channelY },
-          { x: x2, y: y2 },
-        ];
-      }
-    } else {
-      const channelY = allocateTrack(from.y - 14, -1);
-      points = [
-        { x: x1, y: from.y },
-        { x: x1, y: channelY },
-        { x: x2, y: channelY },
-        { x: x2, y: to.y },
-      ];
-    }
-
-    const midPoint = points[Math.floor(points.length / 2)];
     results.push({
       edge,
       palette,
-      path: buildRoundedOrthogonalPath(points, 9),
+      path: buildRoundedOrthogonalPath(points, 9 * scale),
       crossSlice,
-      labelPoint: edge.label ? midPoint : undefined,
+      labelPoint: edge.label ? findLongestSegmentMidpoint(points) : undefined,
     });
   }
 
@@ -227,13 +170,13 @@ function routeEventEdges(model: EventModel, layout: EventBoardLayout): RoutedEdg
 export const CausalWires: React.FC<CausalWiresProps> = ({
   model,
   layout,
+  routedEdges,
   screens,
   flowRectsByScreen,
-  activeNodeIds,
   activeEdgeIds,
   visitedEdgeIds,
   focusedDomWires,
-  isPulsing,
+  showRestingEdges,
 }) => {
   const screenById = React.useMemo(() => {
     const m: Record<string, ResolvedScreenGeometry> = {};
@@ -241,7 +184,10 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
     return m;
   }, [screens]);
 
-  const routedEdges = React.useMemo(() => routeEventEdges(model, layout), [model, layout]);
+  const renderedEdges = React.useMemo(
+    () => resolveRenderedEdges(model, layout, routedEdges),
+    [model, layout, routedEdges],
+  );
 
   const domWires: {
     id: string;
@@ -344,56 +290,62 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
         </marker>
       </defs>
 
-      {routedEdges.map(({ edge, palette, path, crossSlice, labelPoint }) => {
-        const color = EDGE_COLOR[palette];
-        const isHighlighted = activeEdgeIds ? activeEdgeIds.has(edge.id) : false;
-        const isVisited = visitedEdgeIds ? visitedEdgeIds.has(edge.id) : false;
-        const isDimmed = activeEdgeIds !== null && !isHighlighted && !isVisited;
+      {(showRestingEdges || activeEdgeIds !== null) &&
+        renderedEdges.map(({ edge, palette, path, crossSlice, labelPoint }) => {
+          const isHighlighted = activeEdgeIds ? activeEdgeIds.has(edge.id) : false;
+          const isVisited = visitedEdgeIds ? visitedEdgeIds.has(edge.id) : false;
+          const isDimmed = activeEdgeIds !== null && !isHighlighted && !isVisited;
 
-        return (
-          <g key={edge.id}>
-            <path
-              d={path}
-              fill="none"
-              stroke={color.stroke}
-              strokeWidth={isHighlighted ? 2.6 : isVisited ? 2 : 1.55}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray={crossSlice && !isHighlighted ? "5 4" : undefined}
-              strokeOpacity={
-                isDimmed ? 0.1 : isHighlighted ? 1 : isVisited ? 0.65 : crossSlice ? 0.5 : 0.66
-              }
-              markerEnd={color.marker}
-              className={isHighlighted && isPulsing ? "causal-wire-animated" : undefined}
-              style={{ transition: "stroke-opacity 180ms ease, stroke-width 180ms ease" }}
-            />
-            {edge.label && labelPoint && !isDimmed && (
-              <g transform={`translate(${labelPoint.x}, ${labelPoint.y})`}>
-                <rect
-                  x={-24}
-                  y={-9}
-                  width={48}
-                  height={18}
-                  rx={9}
-                  fill="var(--chrome-solid)"
-                  stroke={color.stroke}
-                  strokeWidth={1}
-                  opacity={0.94}
-                />
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill={color.stroke}
-                  fontSize={9.5}
-                  fontWeight={600}
-                >
-                  {edge.label}
-                </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
+          if (!showRestingEdges && !isHighlighted && !isVisited) {
+            return null;
+          }
+
+          const color = EDGE_COLOR[palette];
+
+          return (
+            <g key={edge.id}>
+              <path
+                d={path}
+                fill="none"
+                stroke={color.stroke}
+                strokeWidth={isHighlighted ? 2.5 : isVisited ? 1.9 : 1.55}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={!isHighlighted && crossSlice ? "5 4" : undefined}
+                strokeOpacity={
+                  isHighlighted ? 0.96 : isVisited ? 0.5 : isDimmed ? 0.1 : crossSlice ? 0.36 : 0.48
+                }
+                markerEnd={color.marker}
+                className={isHighlighted ? "causal-wire-animated" : undefined}
+                style={{ transition: "stroke-opacity 160ms ease, stroke-width 160ms ease" }}
+              />
+              {edge.label && labelPoint && !isDimmed && (
+                <g transform={`translate(${labelPoint.x}, ${labelPoint.y})`}>
+                  <rect
+                    x={-24}
+                    y={-9}
+                    width={48}
+                    height={18}
+                    rx={9}
+                    fill="var(--chrome-solid)"
+                    stroke={color.stroke}
+                    strokeWidth={1}
+                    opacity={0.94}
+                  />
+                  <text
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={color.stroke}
+                    fontSize={9.5}
+                    fontWeight={600}
+                  >
+                    {edge.label}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
 
       {domWires.map((w) => {
         const color = w.role === "trigger" ? "var(--em-cmd-accent)" : "var(--em-rm-accent)";
@@ -407,10 +359,10 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
               d={d}
               fill="none"
               stroke={color}
-              strokeWidth={2.4}
-              strokeOpacity={0.94}
+              strokeWidth={2.5}
+              strokeOpacity={0.96}
               markerEnd={marker}
-              className={isPulsing || activeNodeIds ? "causal-wire-animated" : undefined}
+              className="causal-wire-animated"
             />
             <circle cx={w.x1} cy={w.y1} r={4.5} fill={color} stroke="#fff" strokeWidth={1.5} />
           </g>

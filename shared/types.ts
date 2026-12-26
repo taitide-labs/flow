@@ -285,12 +285,18 @@ export interface ValidationIssue {
   message: string;
 }
 
+export interface RoutePoint {
+  x: number;
+  y: number;
+}
+
 export interface FlowWorkspace {
   project: FlowProjectConfig;
   tokens: DesignTokens;
   screens: FlowScreen[];
   model: EventModel;
   glossary: GlossaryTerm[];
+  routedEdgesByPlatform?: Record<string, Record<string, RoutePoint[]>>;
   issues?: ValidationIssue[];
 }
 

@@ -126,6 +126,29 @@ export function App() {
   const [selectedEventNodeId, setSelectedEventNodeId] = useState<string | null>(null);
   const [hoveredEventNodeId, setHoveredEventNodeId] = useState<string | null>(null);
   const [hoveredFlowBinding, setHoveredFlowBinding] = useState<HoveredFlowBinding | null>(null);
+  const hoverNodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverBindingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scheduleHoverEventNode = useCallback((nodeId: string | null) => {
+    if (hoverNodeTimerRef.current) clearTimeout(hoverNodeTimerRef.current);
+    hoverNodeTimerRef.current = setTimeout(() => setHoveredEventNodeId(nodeId), nodeId ? 65 : 90);
+  }, []);
+
+  const scheduleHoverFlowBinding = useCallback((binding: HoveredFlowBinding | null) => {
+    if (hoverBindingTimerRef.current) clearTimeout(hoverBindingTimerRef.current);
+    hoverBindingTimerRef.current = setTimeout(
+      () => setHoveredFlowBinding(binding),
+      binding ? 65 : 90,
+    );
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hoverNodeTimerRef.current) clearTimeout(hoverNodeTimerRef.current);
+      if (hoverBindingTimerRef.current) clearTimeout(hoverBindingTimerRef.current);
+    },
+    [],
+  );
 
   const [hoveredDom, setHoveredDom] = useState<HoveredDomInfo | null>(null);
   const [flowRectsByScreen, setFlowRectsByScreen] = useState<
@@ -537,21 +560,16 @@ export function App() {
     }
 
     const seeds: string[] = [];
-    if (hoveredFlowBinding) {
-      seeds.push(hoveredFlowBinding.nodeId);
-    } else if (hoveredDom) {
-      if (hoveredDom.commandId) seeds.push(hoveredDom.commandId);
-      if (hoveredDom.viewId) seeds.push(hoveredDom.viewId);
-      if (hoveredDom.flowId) {
-        const matched = nodeNameByFlowIdByScreen[hoveredDom.screenId]?.[hoveredDom.flowId];
-        if (matched) seeds.push(matched.nodeId);
+    if (tool !== "comment") {
+      if (hoveredFlowBinding) {
+        seeds.push(hoveredFlowBinding.nodeId);
+      } else if (hoveredEventNodeId) {
+        seeds.push(hoveredEventNodeId);
+      } else if (selectedEventNodeId) {
+        seeds.push(selectedEventNodeId);
+      } else if (lastTriggeredNodeId) {
+        seeds.push(lastTriggeredNodeId);
       }
-    } else if (hoveredEventNodeId) {
-      seeds.push(hoveredEventNodeId);
-    } else if (selectedEventNodeId) {
-      seeds.push(selectedEventNodeId);
-    } else if (lastTriggeredNodeId) {
-      seeds.push(lastTriggeredNodeId);
     }
 
     if (seeds.length === 0 || !effectiveModel) return null;
@@ -563,48 +581,63 @@ export function App() {
     };
   }, [
     effectiveModel,
+    tool,
     walkthroughState,
     hoveredFlowBinding,
-    hoveredDom,
     hoveredEventNodeId,
     selectedEventNodeId,
     lastTriggeredNodeId,
-    nodeNameByFlowIdByScreen,
   ]);
 
   const focusedDomWires = useMemo<FocusedDomWire[]>(() => {
-    if (!effectiveModel || layer !== "all") return [];
+    if (!effectiveModel || layer !== "all" || tool === "comment") return [];
 
     if (walkthroughState) {
-      const nodeId = walkthroughState.current.nodeIds[0];
-      if (!nodeId) return [];
-      return walkthroughState.current.domBindings.map((binding) => ({ nodeId, binding }));
+      return walkthroughState.current.domWires;
     }
+
+    const wires: FocusedDomWire[] = [];
 
     if (hoveredFlowBinding) {
       const node = effectiveModel.nodes.find((n) => n.id === hoveredFlowBinding.nodeId);
       const binding = node?.domBindings.find(
         (b) => b.screenId === hoveredFlowBinding.screenId && b.flowId === hoveredFlowBinding.flowId,
       );
-      return binding ? [{ nodeId: hoveredFlowBinding.nodeId, binding }] : [];
+      if (binding) wires.push({ nodeId: hoveredFlowBinding.nodeId, binding });
+    } else {
+      const focusNodeId = hoveredEventNodeId ?? selectedEventNodeId ?? lastTriggeredNodeId;
+      if (focusNodeId) {
+        const node = effectiveModel.nodes.find((n) => n.id === focusNodeId);
+        if (node) {
+          for (const binding of node.domBindings) {
+            wires.push({ nodeId: node.id, binding });
+          }
+        }
+      }
     }
 
-    const focusNodeId = hoveredEventNodeId ?? selectedEventNodeId ?? lastTriggeredNodeId;
-    if (focusNodeId) {
-      const node = effectiveModel.nodes.find((n) => n.id === focusNodeId);
-      if (!node) return [];
-      return node.domBindings.map((binding) => ({ nodeId: node.id, binding }));
+    if (activeSubgraph) {
+      for (const node of effectiveModel.nodes) {
+        if (!activeSubgraph.nodeIds.has(node.id)) continue;
+        for (const binding of node.domBindings) {
+          if (binding.role === "view") {
+            wires.push({ nodeId: node.id, binding });
+          }
+        }
+      }
     }
 
-    return [];
+    return wires;
   }, [
     effectiveModel,
     layer,
+    tool,
     walkthroughState,
     hoveredFlowBinding,
     hoveredEventNodeId,
     selectedEventNodeId,
     lastTriggeredNodeId,
+    activeSubgraph,
   ]);
 
   const highlightedFlowIdsByScreen = useMemo(() => {
@@ -713,15 +746,29 @@ export function App() {
         return;
       }
       if (e.key === "Escape") {
-        setPaletteOpen(false);
-        setFeedbackModalOpen(false);
-        setZoomMenuOpen(false);
-        setSelectedEventNodeId(null);
+        if (paletteOpen || feedbackModalOpen || zoomMenuOpen) {
+          setPaletteOpen(false);
+          setFeedbackModalOpen(false);
+          setZoomMenuOpen(false);
+          return;
+        }
+        if (walkthroughSteps) {
+          setWalkthroughSteps(null);
+          setWalkthroughAutoPlay(false);
+          return;
+        }
+        if (draftCommentAnchor) {
+          setDraftCommentAnchor(null);
+          return;
+        }
+        if (selectedEventNodeId || designOpen || commentsOpen || glossaryOpen) {
+          setSelectedEventNodeId(null);
+          setDesignOpen(false);
+          setCommentsOpen(false);
+          setGlossaryOpen(false);
+          return;
+        }
         setInteractiveScreenId(null);
-        setDraftCommentAnchor(null);
-        setDesignOpen(false);
-        setWalkthroughSteps(null);
-        setWalkthroughAutoPlay(false);
         if (tool !== "select") setTool("select");
         return;
       }
@@ -791,6 +838,14 @@ export function App() {
     };
   }, [
     tool,
+    paletteOpen,
+    feedbackModalOpen,
+    zoomMenuOpen,
+    draftCommentAnchor,
+    selectedEventNodeId,
+    designOpen,
+    commentsOpen,
+    glossaryOpen,
     zoomToFitAll,
     zoomToScreen,
     zoomToEventBoard,
@@ -1103,13 +1158,8 @@ export function App() {
                 setTool("select");
                 setInteractiveScreenId((cur) => (cur === geom.screen.id ? null : geom.screen.id));
               }}
-              onToggleCommentMode={() => {
-                setInteractiveScreenId(null);
-                setTool((cur) => (cur === "comment" ? "select" : "comment"));
-              }}
-              onToggleXRay={() => setXray((v) => !v)}
               onFocusScreen={() => zoomToScreen(geom.screen.id)}
-              onHoverFlowBinding={setHoveredFlowBinding}
+              onHoverFlowBinding={scheduleHoverFlowBinding}
               onSelectFlowNode={(nodeId) => {
                 setSelectedEventNodeId(nodeId);
                 setSelectedBoard(true);
@@ -1117,7 +1167,6 @@ export function App() {
                 setCommentsOpen(false);
                 setDesignOpen(false);
               }}
-              onTriggerWalkthrough={startWalkthrough}
               onSelectComment={(cid) => {
                 const found = comments.find((c) => c.id === cid);
                 if (found) focusComment(found);
@@ -1132,7 +1181,6 @@ export function App() {
             layout={boardLayout}
             comments={comments}
             isSelected={selectedBoard}
-            xray={xray}
             isCommentMode={effectiveTool === "comment"}
             selectedNodeId={selectedEventNodeId}
             hoveredNodeId={hoveredEventNodeId}
@@ -1150,7 +1198,6 @@ export function App() {
             }
             onResizeBoardStart={startBoardResize}
             onFocusBoard={zoomToEventBoard}
-            onToggleXRay={() => setXray((v) => !v)}
             onSelectNode={(nodeId) => {
               setSelectedBoard(true);
               setSelectedScreenId(null);
@@ -1164,7 +1211,7 @@ export function App() {
             onSelectHotspot={(hotspot: EventHotspot) => {
               openCommentDraft({ kind: "hotspot", hotspot });
             }}
-            onHoverNode={setHoveredEventNodeId}
+            onHoverNode={scheduleHoverEventNode}
             onStartWalkthrough={startWalkthrough}
           />
         )}
@@ -1173,13 +1220,13 @@ export function App() {
           <CausalWires
             model={effectiveModel}
             layout={boardLayout}
+            routedEdges={workspace.routedEdgesByPlatform?.[activePlatform]}
             screens={layer === "all" ? resolvedScreens : []}
             flowRectsByScreen={flowRectsByScreen}
-            activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
             activeEdgeIds={activeSubgraph ? activeSubgraph.edgeIds : null}
             visitedEdgeIds={activeSubgraph ? activeSubgraph.visitedEdgeIds : null}
             focusedDomWires={focusedDomWires}
-            isPulsing={Boolean(walkthroughState)}
+            showRestingEdges={layer === "model"}
           />
         )}
       </div>
@@ -1408,8 +1455,6 @@ export function App() {
         <button
           type="button"
           className="chrome-pill pill-btn is-primary"
-          data-tip="导出反馈"
-          data-tip-side="bottom"
           style={{ height: 42, padding: "0 15px", fontSize: 12.5 }}
           onClick={() => setFeedbackModalOpen(true)}
         >

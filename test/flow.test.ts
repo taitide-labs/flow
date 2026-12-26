@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { computeEventBoardLayout } from "../shared/eventLayout.js";
 import { formatFeedbackMarkdown } from "../shared/feedback.js";
 import { embedWorkspaceIntoTemplate, loadWorkspace } from "../shared/loadWorkspace.js";
+import { routeEventModel } from "../shared/routeEdges.js";
 import { buildPalette } from "../shared/tokens.js";
 import {
   normalizeScreenMeta,
@@ -12,7 +14,11 @@ import {
   type ReviewComment,
 } from "../shared/types.js";
 import { validateWorkspace } from "../shared/validate.js";
-import { collectForwardSubgraph, filterModelForPlatform } from "../src/canvas/eventLayout.js";
+import {
+  buildWalkthroughSteps,
+  collectForwardSubgraph,
+  filterModelForPlatform,
+} from "../src/canvas/eventLayout.js";
 import { buildScreenSrcDoc, sanitizeScreenHtml } from "../src/runtime/iframeRuntime.js";
 
 const tempDirs: string[] = [];
@@ -209,6 +215,22 @@ describe("causal subgraph and platform scoping", () => {
     expect(sub.nodeIds.has("evt-otp")).toBe(false);
   });
 
+  test("builds step-by-step walkthrough with exact node-scoped domWires", async () => {
+    const flowDir = await makeTempFlowDir();
+    const ws = await loadWorkspace(flowDir);
+    const steps = buildWalkthroughSteps(ws.model, "cmd-login");
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    expect(steps[0].phase).toBe("ui_trigger");
+    expect(steps[0].domWires).toEqual([
+      {
+        nodeId: "cmd-login",
+        binding: { screenId: "home-web", flowId: "login.submit", role: "trigger" },
+      },
+    ]);
+    expect(steps[1].phase).toBe("command");
+    expect(steps[2].phase).toBe("event");
+  });
+
   test("filters slices, nodes, edges, and bindings to active platform screens", async () => {
     const flowDir = await makeTempFlowDir();
     const ws = await loadWorkspace(flowDir);
@@ -219,6 +241,92 @@ describe("causal subgraph and platform scoping", () => {
       { screenId: "home-app", flowId: "app.otp", role: "trigger" },
     ]);
     expect(mobileModel.edges.map((e) => e.id)).toEqual(["e1"]);
+  });
+
+  test("pre-routes orthogonal obstacle-avoiding edges per platform with libavoid", async () => {
+    const flowDir = await makeTempFlowDir();
+    const ws = await loadWorkspace(flowDir);
+
+    expect(ws.routedEdgesByPlatform).toBeDefined();
+    expect(Object.keys(ws.routedEdgesByPlatform ?? {}).toSorted()).toEqual(["mobile", "web"]);
+    expect(Object.keys(ws.routedEdgesByPlatform?.web ?? {}).toSorted()).toEqual(["e1", "e2", "e3"]);
+    expect(Object.keys(ws.routedEdgesByPlatform?.mobile ?? {})).toEqual(["e1"]);
+
+    for (const pts of Object.values(ws.routedEdgesByPlatform?.web ?? {})) {
+      expect(pts.length).toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = Math.abs(pts[i + 1].x - pts[i].x);
+        const dy = Math.abs(pts[i + 1].y - pts[i].y);
+        expect(dx < 0.2 || dy < 0.2).toBe(true);
+      }
+    }
+  });
+
+  test("routes around intermediate obstacle cards without crossing their interiors", async () => {
+    const model: EventModel = {
+      x: 0,
+      y: 0,
+      slices: [{ id: "s1", order: 1, title: "Obstacle", pattern: "state_change", screenIds: [] }],
+      nodes: [
+        {
+          id: "cmd-1",
+          sliceId: "s1",
+          kind: "command",
+          title: "Cmd",
+          summary: "",
+          fields: [],
+          gwt: [],
+          domBindings: [],
+          terms: [],
+        },
+        {
+          id: "rm-mid",
+          sliceId: "s1",
+          kind: "read_model",
+          title: "Middle Blocker",
+          summary: "",
+          fields: [],
+          gwt: [],
+          domBindings: [],
+          terms: [],
+        },
+        {
+          id: "evt-1",
+          sliceId: "s1",
+          kind: "event",
+          title: "Evt",
+          summary: "",
+          fields: [],
+          gwt: [],
+          domBindings: [],
+          terms: [],
+        },
+      ],
+      edges: [{ id: "bypass", from: "cmd-1", to: "evt-1", kind: "emits" }],
+      hotspots: [],
+    };
+
+    const routes = await routeEventModel(model);
+    const pts = routes.bypass;
+    expect(pts).toBeDefined();
+    expect(pts.length).toBeGreaterThanOrEqual(4);
+
+    const layout = computeEventBoardLayout(model);
+    const blocker = layout.nodes["rm-mid"];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const minX = Math.min(a.x, b.x);
+      const maxX = Math.max(a.x, b.x);
+      const minY = Math.min(a.y, b.y);
+      const maxY = Math.max(a.y, b.y);
+      const crossesInterior =
+        maxX > blocker.x + 1 &&
+        minX < blocker.x + blocker.width - 1 &&
+        maxY > blocker.y + 1 &&
+        minY < blocker.y + blocker.height - 1;
+      expect(crossesInterior).toBe(false);
+    }
   });
 });
 

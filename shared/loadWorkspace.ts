@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { routeWorkspaceEdges } from "./routeEdges.js";
 import { buildPalette } from "./tokens.js";
 import {
   normalizeScreenMeta,
@@ -180,12 +181,16 @@ export async function loadWorkspace(flowDir = resolveFlowDir()): Promise<FlowWor
     }),
   );
 
+  const model = normalizeModel(rawModel);
+  const routedEdgesByPlatform = await routeWorkspaceEdges(screens, model);
+
   const workspace: FlowWorkspace = {
     project,
     tokens: normalizeTokens(rawTokens),
     screens,
-    model: normalizeModel(rawModel),
+    model,
     glossary: normalizeGlossary(rawGlossary),
+    routedEdgesByPlatform,
   };
 
   workspace.issues = [...issues, ...validateWorkspace(workspace)];
