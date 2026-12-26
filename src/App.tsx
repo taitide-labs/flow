@@ -30,7 +30,7 @@ import {
   type IframeDomRect,
 } from "@shared/types";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { collectCausalSubgraph, computeEventBoardLayout } from "@/canvas/eventLayout";
+import { buildWalkthroughSteps, collectCausalSubgraph, computeEventBoardLayout, type WalkthroughStep } from "@/canvas/eventLayout";
 import { ScreenFrame, SCREEN_CHROME_HEIGHT, SCREEN_HEADER_HEIGHT, type CanvasTool } from "@/components/ScreenFrame";
 import { EventModelBoard } from "@/components/EventModelBoard";
 import { CausalWires } from "@/components/CausalWires";
@@ -41,6 +41,7 @@ import { GlossaryDrawer } from "@/components/GlossaryDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
 import { AgentSyncModal } from "@/components/AgentSyncModal";
 import { CodeEditorModal } from "@/components/CodeEditorModal";
+import { WalkthroughDock } from "@/components/WalkthroughDock";
 
 type CanvasLayer = "all" | "screens" | "model";
 
@@ -59,6 +60,7 @@ const EMPTY_COMMENTS: FlowComment[] = [];
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_RECTS: Record<string, IframeDomRect> = {};
 const EMPTY_FLOW_MAP: Record<string, { title: string; kind: string }> = {};
+const EMPTY_NODE_SET = new Set<string>();
 
 export function App() {
   const { workspace, syncStatus, lastSyncSource, canUndo, canRedo, updateWorkspace, undo, redo } = useWorkspace();
@@ -95,7 +97,10 @@ export function App() {
   const [codeEditorScreenId, setCodeEditorScreenId] = useState<string | null>(null);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
 
-  const [pulsingNodeIds, setPulsingNodeIds] = useState<Set<string>>(new Set());
+  const [walkthroughSteps, setWalkthroughSteps] = useState<WalkthroughStep[] | null>(null);
+  const [walkthroughIndex, setWalkthroughIndex] = useState(0);
+  const [walkthroughAutoPlay, setWalkthroughAutoPlay] = useState(false);
+
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -212,23 +217,36 @@ export function App() {
     [workspace, zoomToBounds],
   );
 
-  const pulseCausalFlow = useCallback(
+  const startWalkthrough = useCallback(
     (seedNodeId: string) => {
       if (!workspace) return;
-      const { nodeIds } = collectCausalSubgraph(workspace.model, [seedNodeId]);
-      setPulsingNodeIds(nodeIds);
-      const seed = workspace.model.nodes.find((n) => n.id === seedNodeId);
-      if (seed) {
-        const downstreamNames = workspace.model.nodes
-          .filter((n) => nodeIds.has(n.id) && n.id !== seedNodeId)
-          .slice(0, 3)
-          .map((n) => n.title);
-        showToast(`${seed.title} → ${downstreamNames.join(" → ")}`);
-      }
-      setTimeout(() => setPulsingNodeIds(new Set()), 2400);
+      const steps = buildWalkthroughSteps(workspace.model, seedNodeId);
+      if (steps.length === 0) return;
+      setLayer("all");
+      setWalkthroughSteps(steps);
+      setWalkthroughIndex(0);
+      setWalkthroughAutoPlay(false);
+      setSelectedEventNodeId(null);
+      setCommentsOpen(false);
+      setDesignOpen(false);
     },
-    [workspace, showToast],
+    [workspace],
   );
+
+  // 可选自动步进播放（默认手动控制，不会一闪而过！）
+  useEffect(() => {
+    if (!walkthroughAutoPlay || !walkthroughSteps) return;
+    const timer = setInterval(() => {
+      setWalkthroughIndex((idx) => {
+        if (idx >= walkthroughSteps.length - 1) {
+          setWalkthroughAutoPlay(false);
+          return idx;
+        }
+        return idx + 1;
+      });
+    }, 1800);
+    return () => clearInterval(timer);
+  }, [walkthroughAutoPlay, walkthroughSteps]);
 
   const commentsByScreen = useMemo(() => {
     const map: Record<string, FlowComment[]> = {};
@@ -268,7 +286,7 @@ export function App() {
         setSelectedEventNodeId(null);
         setActiveCommentId(null);
       } else if (msg.type === "flow:trigger" && typeof msg.commandId === "string") {
-        pulseCausalFlow(msg.commandId);
+        startWalkthrough(msg.commandId);
       } else if (msg.type === "flow:wheelZoom" && typeof msg.screenId === "string") {
         const iframe = iframeMapRef.current[msg.screenId];
         const canvasEl = canvasRef.current;
@@ -284,23 +302,42 @@ export function App() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [pulseCausalFlow, applyCursorZoom]);
+  }, [startWalkthrough, applyCursorZoom]);
+
+  const walkthroughState = useMemo(() => {
+    if (!walkthroughSteps || walkthroughSteps.length === 0) return null;
+    const clampedIdx = Math.min(walkthroughIndex, walkthroughSteps.length - 1);
+    const current = walkthroughSteps[clampedIdx];
+    const currentNodeIds = new Set<string>(current.nodeIds);
+    const currentEdgeIds = new Set<string>(current.edgeIds);
+    const visitedNodeIds = new Set<string>();
+    const visitedEdgeIds = new Set<string>();
+    for (let i = 0; i <= clampedIdx; i++) {
+      walkthroughSteps[i].nodeIds.forEach((id) => visitedNodeIds.add(id));
+      walkthroughSteps[i].edgeIds.forEach((id) => visitedEdgeIds.add(id));
+    }
+    return {
+      current,
+      currentNodeIds,
+      currentEdgeIds,
+      visitedNodeIds,
+      visitedEdgeIds,
+    };
+  }, [walkthroughSteps, walkthroughIndex]);
 
   const activeSubgraph = useMemo(() => {
     if (!workspace) return null;
-    const seeds: string[] = [];
 
-    if (pulsingNodeIds.size > 0) {
+    if (walkthroughState) {
       return {
-        nodeIds: pulsingNodeIds,
-        edgeIds: new Set(
-          workspace.model.edges
-            .filter((e) => pulsingNodeIds.has(e.from) && pulsingNodeIds.has(e.to))
-            .map((e) => e.id),
-        ),
+        nodeIds: walkthroughState.currentNodeIds,
+        edgeIds: walkthroughState.currentEdgeIds,
+        visitedNodeIds: walkthroughState.visitedNodeIds,
+        visitedEdgeIds: walkthroughState.visitedEdgeIds,
       };
     }
 
+    const seeds: string[] = [];
     if (hoveredDom) {
       if (hoveredDom.commandId) seeds.push(hoveredDom.commandId);
       if (hoveredDom.viewId) seeds.push(hoveredDom.viewId);
@@ -313,12 +350,25 @@ export function App() {
     if (selectedEventNodeId) seeds.push(selectedEventNodeId);
 
     if (seeds.length === 0) return null;
-    return collectCausalSubgraph(workspace.model, seeds);
-  }, [workspace, pulsingNodeIds, hoveredDom, hoveredEventNodeId, selectedEventNodeId, nodeNameByFlowIdByScreen]);
+    const sub = collectCausalSubgraph(workspace.model, seeds);
+    return {
+      ...sub,
+      visitedNodeIds: null as Set<string> | null,
+      visitedEdgeIds: null as Set<string> | null,
+    };
+  }, [workspace, walkthroughState, hoveredDom, hoveredEventNodeId, selectedEventNodeId, nodeNameByFlowIdByScreen]);
 
   const highlightedFlowIdsByScreen = useMemo(() => {
     const out: Record<string, string[]> = {};
-    if (!workspace || !activeSubgraph) return out;
+    if (!workspace) return out;
+    if (walkthroughState) {
+      for (const b of walkthroughState.current.domBindings) {
+        if (!out[b.screenId]) out[b.screenId] = [];
+        if (!out[b.screenId].includes(b.flowId)) out[b.screenId].push(b.flowId);
+      }
+      return out;
+    }
+    if (!activeSubgraph) return out;
     for (const node of workspace.model.nodes) {
       if (!activeSubgraph.nodeIds.has(node.id)) continue;
       for (const b of node.domBindings) {
@@ -327,7 +377,7 @@ export function App() {
       }
     }
     return out;
-  }, [workspace, activeSubgraph]);
+  }, [workspace, walkthroughState, activeSubgraph]);
 
   const isCanvasReady = Boolean(workspace && boardLayout);
 
@@ -423,10 +473,27 @@ export function App() {
         setInteractiveScreenId(null);
         setDraftCommentAnchor(null);
         setDesignOpen(false);
+        setWalkthroughSteps(null);
+        setWalkthroughAutoPlay(false);
         if (tool !== "select") setTool("select");
         return;
       }
       if (isTyping(e.target)) return;
+
+      if (walkthroughSteps && walkthroughSteps.length > 0) {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setWalkthroughAutoPlay(false);
+          setWalkthroughIndex((i) => Math.min(walkthroughSteps.length - 1, i + 1));
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setWalkthroughAutoPlay(false);
+          setWalkthroughIndex((i) => Math.max(0, i - 1));
+          return;
+        }
+      }
 
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
@@ -474,7 +541,7 @@ export function App() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [tool, undo, redo, zoomToFitAll, zoomToScreen, selectedScreenId]);
+  }, [tool, undo, redo, zoomToFitAll, zoomToScreen, selectedScreenId, walkthroughSteps]);
 
   const startCanvasPan = (e: React.PointerEvent) => {
     const startX = e.clientX;
@@ -785,7 +852,8 @@ export function App() {
             selectedNodeId={selectedEventNodeId}
             hoveredNodeId={hoveredEventNodeId}
             activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
-            pulsingNodeIds={pulsingNodeIds}
+            visitedNodeIds={activeSubgraph ? activeSubgraph.visitedNodeIds : null}
+            pulsingNodeIds={walkthroughState ? walkthroughState.currentNodeIds : EMPTY_NODE_SET}
             onDragBoardStart={(e) =>
               startEntityDrag(e, workspace.model.x, workspace.model.y, (nx, ny, isFinal) => {
                 updateWorkspace(
@@ -800,6 +868,7 @@ export function App() {
               setDesignOpen(false);
             }}
             onHoverNode={setHoveredEventNodeId}
+            onStartWalkthrough={startWalkthrough}
             onAddNode={handleAddEventNode}
           />
         )}
@@ -812,8 +881,9 @@ export function App() {
             flowRectsByScreen={flowRectsByScreen}
             activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
             activeEdgeIds={activeSubgraph ? activeSubgraph.edgeIds : null}
+            visitedEdgeIds={activeSubgraph ? activeSubgraph.visitedEdgeIds : null}
             showAllDomWires={xray && layer === "all"}
-            isPulsing={pulsingNodeIds.size > 0}
+            isPulsing={Boolean(walkthroughState)}
           />
         )}
       </div>
@@ -942,7 +1012,8 @@ export function App() {
           <button
             type="button"
             className="icon-btn"
-            title="全局搜索与命令（⌘K）"
+            data-tip="全局搜索与命令 (⌘K)"
+            data-tip-side="bottom"
             onClick={() => setPaletteOpen(true)}
           >
             <Search size={16} />
@@ -950,7 +1021,8 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${designOpen ? "is-active" : ""}`}
-            title="统一设计系统"
+            data-tip="统一设计系统"
+            data-tip-side="bottom"
             onClick={() => {
               setDesignOpen((v) => !v);
               setCommentsOpen(false);
@@ -962,7 +1034,8 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${glossaryOpen ? "is-active" : ""}`}
-            title="统一语言（领域词典）"
+            data-tip="统一语言（领域词典）"
+            data-tip-side="bottom"
             onClick={() => {
               setGlossarySearch(null);
               setGlossaryOpen((v) => !v);
@@ -973,7 +1046,8 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${commentsOpen ? "is-active" : ""}`}
-            title="决策与批注"
+            data-tip="决策与批注列表"
+            data-tip-side="bottom"
             onClick={() => {
               setCommentsOpen((v) => !v);
               setDesignOpen(false);
@@ -1009,6 +1083,8 @@ export function App() {
         <button
           type="button"
           className="chrome-pill pill-btn is-primary"
+          data-tip="复制结构化上下文给外部 Agent"
+          data-tip-side="bottom"
           style={{ height: 42, padding: "0 15px", fontSize: 12.5 }}
           onClick={() => setAgentModalOpen(true)}
         >
@@ -1017,7 +1093,7 @@ export function App() {
         </button>
       </div>
 
-      {/* 右侧垂直纯图标工具条 */}
+      {/* 右侧垂直纯图标工具条（每个按钮都配即时中文 Hover 提示） */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -1037,7 +1113,8 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "select" ? "is-active" : ""}`}
-          title="选择（V）"
+          data-tip="选择与移动 (V)"
+          data-tip-side="left"
           onClick={() => {
             setTool("select");
             setInteractiveScreenId(null);
@@ -1048,7 +1125,8 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "pan" ? "is-active" : ""}`}
-          title="抓手平移（H / 按住空格）"
+          data-tip="抓手平移画布 (H / 空格)"
+          data-tip-side="left"
           onClick={() => {
             setTool("pan");
             setInteractiveScreenId(null);
@@ -1059,7 +1137,8 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "interact" ? "is-brand" : ""}`}
-          title="页面交互与滚动（I）"
+          data-tip="页面交互与分步推演 (I)"
+          data-tip-side="left"
           onClick={() => setTool("interact")}
         >
           <MousePointerClick size={16} />
@@ -1067,7 +1146,8 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "comment" ? "is-brand" : ""}`}
-          title="悬停元素并批注（C）"
+          data-tip="悬停元素添加批注 (C)"
+          data-tip-side="left"
           onClick={() => {
             setInteractiveScreenId(null);
             setTool((cur) => (cur === "comment" ? "select" : "comment"));
@@ -1081,12 +1161,19 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${xray ? "is-brand" : ""}`}
-          title="透视 DOM ↔ 事件建模连线（X）"
+          data-tip="透视 DOM ↔ 事件流连线 (X)"
+          data-tip-side="left"
           onClick={() => setXray((v) => !v)}
         >
           <ScanEye size={16} />
         </button>
-        <button type="button" className="icon-btn" title="新增子页面" onClick={handleAddScreen}>
+        <button
+          type="button"
+          className="icon-btn"
+          data-tip="新增子页面"
+          data-tip-side="left"
+          onClick={handleAddScreen}
+        >
           <Plus size={16} />
         </button>
       </div>
@@ -1110,7 +1197,7 @@ export function App() {
             className="icon-btn"
             style={{ width: 30, height: 30, opacity: canUndo ? 1 : 0.35 }}
             disabled={!canUndo}
-            title="撤销（⌘Z）"
+            data-tip="撤销 (⌘Z)"
             onClick={undo}
           >
             <Undo2 size={15} />
@@ -1120,7 +1207,7 @@ export function App() {
             className="icon-btn"
             style={{ width: 30, height: 30, opacity: canRedo ? 1 : 0.35 }}
             disabled={!canRedo}
-            title="重做（⌘⇧Z）"
+            data-tip="重做 (⌘⇧Z)"
             onClick={redo}
           >
             <Redo2 size={15} />
@@ -1131,6 +1218,7 @@ export function App() {
           <button
             type="button"
             className="chrome-pill pill-btn tabular"
+            data-tip="缩放比例与视图"
             style={{ height: 36, minWidth: 64, justifyContent: "center", fontSize: 12.5 }}
             onClick={() => setZoomMenuOpen((v) => !v)}
           >
@@ -1198,7 +1286,7 @@ export function App() {
           type="button"
           className="chrome-pill icon-btn"
           style={{ width: 36, height: 36 }}
-          title="切换画布浅色 / 深色"
+          data-tip={theme === "light" ? "切换深色画布" : "切换浅色画布"}
           onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         >
           {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
@@ -1253,6 +1341,7 @@ export function App() {
             setSelectedEventNodeId(null);
             setCommentsOpen(true);
           }}
+          onStartWalkthrough={startWalkthrough}
         />
       )}
 
@@ -1372,7 +1461,40 @@ export function App() {
         />
       )}
 
-      {toast && (
+      {walkthroughSteps && walkthroughSteps.length > 0 && (
+        <WalkthroughDock
+          steps={walkthroughSteps}
+          currentIndex={walkthroughIndex}
+          isAutoPlaying={walkthroughAutoPlay}
+          onPrev={() => {
+            setWalkthroughAutoPlay(false);
+            setWalkthroughIndex((i) => Math.max(0, i - 1));
+          }}
+          onNext={() => {
+            setWalkthroughAutoPlay(false);
+            setWalkthroughIndex((i) => Math.min(walkthroughSteps.length - 1, i + 1));
+          }}
+          onJump={(idx) => {
+            setWalkthroughAutoPlay(false);
+            setWalkthroughIndex(idx);
+          }}
+          onToggleAutoPlay={() => setWalkthroughAutoPlay((v) => !v)}
+          onInspectCurrent={() => {
+            const firstNode = walkthroughSteps[walkthroughIndex]?.nodeIds[0];
+            if (firstNode) {
+              setSelectedEventNodeId(firstNode);
+              setCommentsOpen(false);
+              setDesignOpen(false);
+            }
+          }}
+          onClose={() => {
+            setWalkthroughSteps(null);
+            setWalkthroughAutoPlay(false);
+          }}
+        />
+      )}
+
+      {toast && !walkthroughSteps && (
         <div
           className="chrome-pill"
           onPointerDown={(e) => e.stopPropagation()}

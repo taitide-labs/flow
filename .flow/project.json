@@ -2,7 +2,7 @@
   "id": "agent-harness",
   "name": "Agent Harness",
   "summary": "多端响应式智能体工作台，通过实时 HTML 原型与标准事件建模完成人机需求决策对齐。",
-  "updatedAt": "2026-12-26T08:36:01.257Z",
+  "updatedAt": "2026-12-26T08:49:33.357Z",
   "designSystemPosition": {
     "x": 1440,
     "y": 80
@@ -17,8 +17,8 @@
       "breakpoint": "wide",
       "deviceChrome": "browser",
       "shell": "shared",
-      "x": 100,
-      "y": -10
+      "x": 110,
+      "y": 230
     }
   ]
 }

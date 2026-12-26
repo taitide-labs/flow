@@ -6,6 +6,7 @@ import {
   Flame,
   Link2,
   MessageSquare,
+  Play,
   Plus,
   Zap,
 } from "lucide-react";
@@ -19,10 +20,12 @@ interface EventModelBoardProps {
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
   activeNodeIds: Set<string> | null;
+  visitedNodeIds?: Set<string> | null;
   pulsingNodeIds: Set<string>;
   onDragBoardStart: (e: React.PointerEvent) => void;
   onSelectNode: (nodeId: string) => void;
   onHoverNode: (nodeId: string | null) => void;
+  onStartWalkthrough: (nodeId: string) => void;
   onAddNode: (sliceId: string, kind: EventNodeKind) => void;
 }
 
@@ -78,10 +81,12 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   selectedNodeId,
   hoveredNodeId,
   activeNodeIds,
+  visitedNodeIds,
   pulsingNodeIds,
   onDragBoardStart,
   onSelectNode,
   onHoverNode,
+  onStartWalkthrough,
   onAddNode,
 }) => {
   const orderedSlices = [...model.slices].sort((a, b) => a.order - b.order);
@@ -96,10 +101,33 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
     return map;
   }, [comments]);
 
-  const laneRows: { key: "interface" | "automation" | "event"; title: string; subtitle: string; y: number; h: number }[] = [
-    { key: "interface", title: "命令 / 视图", subtitle: "界面交互边界", y: layout.laneY.interface - model.y, h: layout.laneHeight.interface },
-    { key: "automation", title: "自动化", subtitle: "策略与执行循环", y: layout.laneY.automation - model.y, h: layout.laneHeight.automation },
-    { key: "event", title: "领域事件", subtitle: "不可变事实流", y: layout.laneY.event - model.y, h: layout.laneHeight.event },
+  const topLanes: { key: string; title: string; subtitle: string; y: number; h: number; tint?: string; accent?: string }[] = [
+    {
+      key: "automation",
+      title: "自动化",
+      subtitle: "系统处理器 ⚙",
+      y: layout.laneY.automation - model.y,
+      h: layout.laneHeight.automation,
+      tint: "color-mix(in oklch, var(--em-auto-bg) 28%, transparent)",
+      accent: "var(--em-auto-accent)",
+    },
+    {
+      key: "command",
+      title: "命令层",
+      subtitle: "写入意图 · 蓝",
+      y: layout.laneY.command - model.y,
+      h: layout.laneHeight.command,
+      accent: "var(--em-cmd-accent)",
+    },
+    {
+      key: "read_model",
+      title: "视图层",
+      subtitle: "状态投影 · 绿",
+      y: layout.laneY.read_model - model.y,
+      h: layout.laneHeight.read_model,
+      tint: "color-mix(in oklch, var(--chrome-hover) 40%, transparent)",
+      accent: "var(--em-rm-accent)",
+    },
   ];
 
   return (
@@ -131,10 +159,10 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
         }}
       >
         <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: "-0.01em", color: "var(--ink)" }}>
-          事件建模时间轴
+          标准事件建模时间轴
         </span>
         <span className="tabular" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
-          {model.slices.length} 个切片 · {model.nodes.length} 个节点
+          {model.slices.length} 个切片 · {layout.eventStreams.length} 条事件流 · {model.nodes.length} 个节点
         </span>
       </div>
 
@@ -150,8 +178,8 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           overflow: "hidden",
         }}
       >
-        {/* 泳道标签 */}
-        {laneRows.map((lane, idx) => (
+        {/* 上三层标准泳道：自动化 / 命令层 / 视图层 */}
+        {topLanes.map((lane) => (
           <div
             key={lane.key}
             style={{
@@ -161,16 +189,15 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
               width: "100%",
               height: lane.h,
               borderTop: "1px solid var(--chrome-border)",
-              background:
-                idx === 1 ? "color-mix(in oklch, var(--chrome-hover) 45%, transparent)" : "transparent",
+              background: lane.tint ?? "transparent",
               pointerEvents: "none",
             }}
           >
             <div
               style={{
-                width: 112,
+                width: 124,
                 height: "100%",
-                padding: "12px 12px",
+                padding: "10px 12px",
                 borderRight: "1px solid var(--chrome-border)",
                 display: "flex",
                 flexDirection: "column",
@@ -178,7 +205,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 gap: 2,
               }}
             >
-              <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-secondary)" }}>
+              <span style={{ fontSize: 11.5, fontWeight: 650, color: lane.accent ?? "var(--ink-secondary)" }}>
                 {lane.title}
               </span>
               <span style={{ fontSize: 10, color: "var(--ink-muted)" }}>{lane.subtitle}</span>
@@ -186,10 +213,50 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           </div>
         ))}
 
-        {/* 垂直切片列 */}
+        {/* 底层领域事件多条水平事件流子泳道 */}
+        {layout.eventStreams.map((stream, idx) => (
+          <div
+            key={stream.name}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: stream.y - model.y,
+              width: "100%",
+              height: stream.height,
+              borderTop: idx === 0 ? "1.5px solid var(--em-evt-border)" : "1px dashed var(--chrome-border)",
+              background:
+                idx % 2 === 0
+                  ? "color-mix(in oklch, var(--em-evt-bg) 24%, transparent)"
+                  : "color-mix(in oklch, var(--em-evt-bg) 12%, transparent)",
+              pointerEvents: "none",
+            }}
+          >
+            <div
+              style={{
+                width: 124,
+                height: "100%",
+                padding: "10px 12px",
+                borderRight: "1px solid var(--chrome-border)",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                gap: 2,
+              }}
+            >
+              <span style={{ fontSize: 11, fontWeight: 650, color: "var(--em-evt-accent)" }}>
+                {stream.name}
+              </span>
+              <span style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>领域事件流 · 橙</span>
+            </div>
+          </div>
+        ))}
+
+        {/* 垂直时间切片列 */}
         {orderedSlices.map((slice) => {
           const box = layout.slices[slice.id];
           if (!box) return null;
+          const firstCmd = model.nodes.find((n) => n.sliceId === slice.id && n.kind === "command");
+
           return (
             <div
               key={slice.id}
@@ -206,7 +273,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
               <div
                 style={{
                   height: 44,
-                  padding: "0 16px",
+                  padding: "0 14px",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
@@ -231,24 +298,40 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                     {slice.title}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ width: 24, height: 24 }}
-                  title={`在「${slice.title}」中新增节点`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAddNode(slice.id, "event");
-                  }}
-                >
-                  <Plus size={13} />
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+                  {firstCmd && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      data-tip={`分步推演「${slice.title}」`}
+                      style={{ width: 24, height: 24, color: "var(--brand)" }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStartWalkthrough(firstCmd.id);
+                      }}
+                    >
+                      <Play size={12} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    data-tip={`在「${slice.title}」新增节点`}
+                    style={{ width: 24, height: 24 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddNode(slice.id, "event");
+                    }}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
 
-        {/* 事件建模便签卡片 */}
+        {/* 事件建模卡片 */}
         {model.nodes.map((node: EventNode) => {
           const box = layout.nodes[node.id];
           if (!box) return null;
@@ -257,7 +340,9 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           const isSelected = selectedNodeId === node.id;
           const isHovered = hoveredNodeId === node.id;
           const isPulsing = pulsingNodeIds.has(node.id);
-          const isDimmed = activeNodeIds !== null && !activeNodeIds.has(node.id);
+          const isActive = activeNodeIds !== null && activeNodeIds.has(node.id);
+          const isVisited = visitedNodeIds != null && visitedNodeIds.has(node.id);
+          const isDimmed = activeNodeIds !== null && !isActive && !isVisited;
           const openComments = commentCountByNode[node.id] ?? 0;
           const approvedGwt = node.gwt.filter((g) => g.status === "approved").length;
 
@@ -280,28 +365,30 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 width: box.width,
                 height: box.height,
                 borderRadius: 10,
-                padding: "9px 11px",
+                padding: "8px 10px",
                 textAlign: "left",
                 cursor: "pointer",
                 background: meta.bg,
-                border: isSelected
-                  ? `2px solid ${meta.accent}`
-                  : isHovered
-                    ? `1.5px solid ${meta.accent}`
-                    : `1px solid ${meta.border}`,
-                boxShadow: isSelected
-                  ? `0 0 0 3px color-mix(in oklch, ${meta.accent} 20%, transparent), 0 6px 16px rgba(0,0,0,0.08)`
-                  : isHovered
-                    ? "0 6px 14px rgba(0,0,0,0.08)"
-                    : "0 1px 2px rgba(0,0,0,0.04)",
-                opacity: isDimmed ? 0.28 : 1,
-                transform: isHovered || isSelected ? "translateY(-1px)" : "translateY(0)",
+                border:
+                  isSelected || isPulsing
+                    ? `2px solid ${meta.accent}`
+                    : isHovered || isActive
+                      ? `1.5px solid ${meta.accent}`
+                      : `1px solid ${meta.border}`,
+                boxShadow:
+                  isSelected || isPulsing
+                    ? `0 0 0 3px color-mix(in oklch, ${meta.accent} 24%, transparent), 0 6px 16px rgba(0,0,0,0.09)`
+                    : isHovered
+                      ? "0 6px 14px rgba(0,0,0,0.08)"
+                      : "0 1px 2px rgba(0,0,0,0.04)",
+                opacity: isDimmed ? 0.24 : isVisited && !isActive ? 0.72 : 1,
+                transform: isHovered || isSelected || isPulsing ? "translateY(-1px)" : "translateY(0)",
                 transition:
-                  "opacity 180ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease",
+                  "opacity 200ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
-                zIndex: isSelected ? 6 : isHovered ? 5 : 2,
+                zIndex: isPulsing ? 8 : isSelected ? 6 : isHovered ? 5 : 2,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
@@ -312,7 +399,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                     gap: 4,
                     fontSize: 10,
                     fontWeight: 700,
-                    letterSpacing: "0.03em",
+                    letterSpacing: "0.02em",
                     color: meta.accent,
                   }}
                 >
@@ -320,18 +407,14 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                   {meta.label}
                 </span>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 5, color: meta.ink, opacity: 0.72 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 5, color: meta.ink, opacity: 0.74 }}>
                   {node.domBindings.length > 0 && (
-                    <span title={`已绑定 ${node.domBindings.length} 个界面元素`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
                       <Link2 size={10} />
                     </span>
                   )}
                   {node.gwt.length > 0 && (
-                    <span
-                      className="tabular"
-                      title={`已通过 ${approvedGwt}/${node.gwt.length} 条验收场景`}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}
-                    >
+                    <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
                       <CheckCircle2 size={10} />
                       {approvedGwt}/{node.gwt.length}
                     </span>
@@ -347,7 +430,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
 
               <div
                 style={{
-                  fontSize: 13,
+                  fontSize: 12.5,
                   fontWeight: 600,
                   letterSpacing: "-0.01em",
                   color: meta.ink,

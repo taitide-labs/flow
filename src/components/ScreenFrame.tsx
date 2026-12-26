@@ -238,7 +238,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               <button
                 key={bpId}
                 type="button"
-                title={`${spec.label} (${spec.width}×${spec.height})`}
+                data-tip={`${spec.label} (${spec.width}×${spec.height})`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChangeBreakpoint(bpId);
@@ -569,7 +569,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${isInteractive ? "is-brand" : ""}`}
-            title="页面内交互与滚动（双击屏幕 / I）"
+            data-tip="页面交互与滚动 (I / 双击)"
+            data-tip-side="right"
             onClick={onToggleInteract}
           >
             <MousePointerClick size={16} />
@@ -577,7 +578,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${tool === "comment" ? "is-brand" : ""}`}
-            title="悬停元素并添加批注（C）"
+            data-tip="悬停元素添加批注 (C)"
+            data-tip-side="right"
             onClick={onToggleCommentMode}
           >
             <MessageSquarePlus size={16} />
@@ -585,7 +587,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${xray ? "is-brand" : ""}`}
-            title="透视 DOM ↔ 事件建模连线（X）"
+            data-tip="透视 DOM ↔ 事件流连线 (X)"
+            data-tip-side="right"
             onClick={onToggleXRay}
           >
             <ScanEye size={16} />
@@ -593,7 +596,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className="icon-btn"
-            title="聚焦此页面（⇧2）"
+            data-tip="聚焦此页面 (⇧2)"
+            data-tip-side="right"
             onClick={onFocusScreen}
           >
             <Expand size={16} />
@@ -601,7 +605,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className="icon-btn"
-            title="编辑语义 HTML 片段"
+            data-tip="编辑语义 HTML 源码"
+            data-tip-side="right"
             onClick={onOpenCodeEditor}
           >
             <Code2 size={16} />

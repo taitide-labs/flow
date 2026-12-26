@@ -1,4 +1,4 @@
-import type { EventModel, EventNode, EventNodeKind } from "@shared/types";
+import type { DomBinding, EventModel, EventNode, EventNodeKind } from "@shared/types";
 
 export interface NodeBox {
   node: EventNode;
@@ -16,57 +16,91 @@ export interface SliceBox {
   height: number;
 }
 
+export interface StreamLane {
+  name: string;
+  y: number;
+  height: number;
+}
+
 export interface EventBoardLayout {
   width: number;
   height: number;
   laneY: {
-    interface: number;
     automation: number;
-    event: number;
+    command: number;
+    read_model: number;
+    eventsStart: number;
   };
   laneHeight: {
-    interface: number;
     automation: number;
-    event: number;
+    command: number;
+    read_model: number;
   };
+  eventStreams: StreamLane[];
   slices: Record<string, SliceBox>;
   nodes: Record<string, NodeBox>;
 }
 
-const CARD_W = 196;
-const CARD_H = 74;
-const CARD_GAP_X = 18;
-const SLICE_PAD_X = 20;
-const SLICE_GAP_X = 24;
+const CARD_W = 188;
+const CARD_H = 72;
+const CARD_GAP_X = 16;
+const SLICE_PAD_X = 18;
+const SLICE_GAP_X = 22;
 const BOARD_HEADER_H = 44;
-const LANE_LABEL_W = 112;
+const LANE_LABEL_W = 124;
 const BOARD_PAD_RIGHT = 24;
 
-const LANE_H_INTERFACE = 116;
-const LANE_H_AUTOMATION = 104;
-const LANE_H_EVENT = 116;
-
-function laneOf(kind: EventNodeKind): "interface" | "automation" | "event" {
-  if (kind === "command" || kind === "read_model") return "interface";
-  if (kind === "automation") return "automation";
-  return "event";
-}
+const LANE_H_AUTOMATION = 96;
+const LANE_H_COMMAND = 102;
+const LANE_H_READ_MODEL = 102;
+const STREAM_H = 98;
 
 /**
- * Computes exact deterministic coordinates for every slice and card in the Event Modeling board
- * in canvas world space, enabling crisp SVG connectors and DOM-to-Model causal wires.
+ * 标准 Adam Dymitruk Event Modeling 四层泳道布局：
+ * 1. 顶层：自动化（系统触发者，与上方 UI 界面并列位于触发边界）
+ * 2. 命令层（蓝）：写操作指令，严格向下产生领域事件
+ * 3. 视图层（绿）：读模型投影，严格承接事件并向上反馈给界面或自动化队列
+ * 4. 领域事件层（橙）：按聚合/事件流拆分为多条水平子泳道
  */
 export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   const orderedSlices = [...model.slices].sort((a, b) => a.order - b.order);
   const originX = model.x;
   const originY = model.y;
 
+  // 收集底层领域事件的有序事件流泳道
+  const streamNames: string[] = [];
+  for (const n of model.nodes) {
+    if (n.kind !== "event") continue;
+    const stream = n.aggregate?.trim() || "核心事件流";
+    if (!streamNames.includes(stream)) streamNames.push(stream);
+  }
+  if (streamNames.length === 0) streamNames.push("核心事件流");
+
   const laneY = {
-    interface: originY + BOARD_HEADER_H,
-    automation: originY + BOARD_HEADER_H + LANE_H_INTERFACE,
-    event: originY + BOARD_HEADER_H + LANE_H_INTERFACE + LANE_H_AUTOMATION,
+    automation: originY + BOARD_HEADER_H,
+    command: originY + BOARD_HEADER_H + LANE_H_AUTOMATION,
+    read_model: originY + BOARD_HEADER_H + LANE_H_AUTOMATION + LANE_H_COMMAND,
+    eventsStart: originY + BOARD_HEADER_H + LANE_H_AUTOMATION + LANE_H_COMMAND + LANE_H_READ_MODEL,
   };
-  const totalHeight = BOARD_HEADER_H + LANE_H_INTERFACE + LANE_H_AUTOMATION + LANE_H_EVENT + 16;
+
+  const eventStreams: StreamLane[] = streamNames.map((name, idx) => ({
+    name,
+    y: laneY.eventsStart + idx * STREAM_H,
+    height: STREAM_H,
+  }));
+
+  const streamIndexByName: Record<string, number> = {};
+  streamNames.forEach((name, idx) => {
+    streamIndexByName[name] = idx;
+  });
+
+  const totalHeight =
+    BOARD_HEADER_H +
+    LANE_H_AUTOMATION +
+    LANE_H_COMMAND +
+    LANE_H_READ_MODEL +
+    eventStreams.length * STREAM_H +
+    12;
 
   const slices: Record<string, SliceBox> = {};
   const nodes: Record<string, NodeBox> = {};
@@ -75,24 +109,21 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
 
   for (const slice of orderedSlices) {
     const sliceNodes = model.nodes.filter((n) => n.sliceId === slice.id);
-    const byLane = {
-      interface: sliceNodes.filter((n) => laneOf(n.kind) === "interface"),
-      automation: sliceNodes.filter((n) => laneOf(n.kind) === "automation"),
-      event: sliceNodes.filter((n) => laneOf(n.kind) === "event"),
-    };
+    const automations = sliceNodes.filter((n) => n.kind === "automation");
+    const commands = sliceNodes.filter((n) => n.kind === "command");
+    const readModels = sliceNodes.filter((n) => n.kind === "read_model");
+    const eventsByStream: Record<string, EventNode[]> = {};
+    for (const ev of sliceNodes.filter((n) => n.kind === "event")) {
+      const sName = ev.aggregate?.trim() || "核心事件流";
+      if (!eventsByStream[sName]) eventsByStream[sName] = [];
+      eventsByStream[sName].push(ev);
+    }
 
-    // Order interface lane nicely: commands first, then read models (matches temporal flow in slices)
-    byLane.interface.sort((a, b) => {
-      if (a.kind === b.kind) return 0;
-      return a.kind === "command" ? -1 : 1;
-    });
-
-    const maxCols = Math.max(
+    const maxStreamCols = Math.max(
       1,
-      byLane.interface.length,
-      byLane.automation.length,
-      byLane.event.length,
+      ...Object.values(eventsByStream).map((arr) => arr.length),
     );
+    const maxCols = Math.max(1, automations.length, commands.length, readModels.length, maxStreamCols);
 
     const sliceW = SLICE_PAD_X * 2 + maxCols * CARD_W + (maxCols - 1) * CARD_GAP_X;
     slices[slice.id] = {
@@ -103,7 +134,8 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
       height: totalHeight,
     };
 
-    const placeLane = (items: EventNode[], topY: number, laneH: number) => {
+    const placeRow = (items: EventNode[], topY: number, laneH: number) => {
+      if (items.length === 0) return;
       const rowW = items.length * CARD_W + Math.max(0, items.length - 1) * CARD_GAP_X;
       const startX = cursorX + (sliceW - rowW) / 2;
       const y = topY + (laneH - CARD_H) / 2;
@@ -118,31 +150,33 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
       });
     };
 
-    placeLane(byLane.interface, laneY.interface, LANE_H_INTERFACE);
-    placeLane(byLane.automation, laneY.automation, LANE_H_AUTOMATION);
-    placeLane(byLane.event, laneY.event, LANE_H_EVENT);
+    placeRow(automations, laneY.automation, LANE_H_AUTOMATION);
+    placeRow(commands, laneY.command, LANE_H_COMMAND);
+    placeRow(readModels, laneY.read_model, LANE_H_READ_MODEL);
+
+    for (const [sName, evList] of Object.entries(eventsByStream)) {
+      const sIdx = streamIndexByName[sName] ?? 0;
+      placeRow(evList, laneY.eventsStart + sIdx * STREAM_H, STREAM_H);
+    }
 
     cursorX += sliceW + SLICE_GAP_X;
   }
 
   return {
-    width: Math.max(640, cursorX - originX - SLICE_GAP_X + BOARD_PAD_RIGHT),
+    width: Math.max(680, cursorX - originX - SLICE_GAP_X + BOARD_PAD_RIGHT),
     height: totalHeight,
     laneY,
     laneHeight: {
-      interface: LANE_H_INTERFACE,
       automation: LANE_H_AUTOMATION,
-      event: LANE_H_EVENT,
+      command: LANE_H_COMMAND,
+      read_model: LANE_H_READ_MODEL,
     },
+    eventStreams,
     slices,
     nodes,
   };
 }
 
-/**
- * Walks upstream and downstream along Event Modeling edges to collect the full causal chain
- * connected to a given seed node ID (for progressive disclosure highlighting).
- */
 export function collectCausalSubgraph(
   model: EventModel,
   seedNodeIds: string[],
@@ -150,7 +184,6 @@ export function collectCausalSubgraph(
   const nodeIds = new Set<string>(seedNodeIds);
   const edgeIds = new Set<string>();
 
-  // Forward BFS
   const fwdQueue = [...seedNodeIds];
   const visitedFwd = new Set<string>(seedNodeIds);
   while (fwdQueue.length > 0) {
@@ -167,7 +200,6 @@ export function collectCausalSubgraph(
     }
   }
 
-  // Backward BFS (1-2 hops upstream so user sees what triggered this node too)
   const bwdQueue = [...seedNodeIds];
   const visitedBwd = new Set<string>(seedNodeIds);
   while (bwdQueue.length > 0) {
@@ -185,4 +217,139 @@ export function collectCausalSubgraph(
   }
 
   return { nodeIds, edgeIds };
+}
+
+export interface WalkthroughStep {
+  index: number;
+  phase: "ui_trigger" | EventNodeKind | "ui_projection";
+  badge: string;
+  title: string;
+  description: string;
+  nodeIds: string[];
+  edgeIds: string[];
+  domBindings: DomBinding[];
+}
+
+const KIND_BADGE: Record<EventNodeKind, string> = {
+  command: "命令 · Command",
+  event: "领域事件 · Event",
+  read_model: "视图投影 · Read Model",
+  automation: "自动化 · Automation",
+};
+
+/**
+ * 从任意触发命令出发，按标准 Event Modeling 因果层级生成「一步一步」可读的交互推演序列。
+ * 每一层推进都清晰呈现：界面触发 → 命令 → 领域事件 → 视图/待办队列 → 自动化 → 下游动作 → 界面回显。
+ */
+export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): WalkthroughStep[] {
+  const nodeById: Record<string, EventNode> = {};
+  for (const n of model.nodes) nodeById[n.id] = n;
+  const seed = nodeById[seedNodeId];
+  if (!seed) return [];
+
+  const steps: WalkthroughStep[] = [];
+  const pushStep = (step: Omit<WalkthroughStep, "index">) => {
+    steps.push({ ...step, index: steps.length });
+  };
+
+  // 第 1 步：如果有绑定界面触发元素，先高亮界面上的按钮
+  const triggerBindings = seed.domBindings.filter((b) => b.role === "trigger");
+  if (triggerBindings.length > 0) {
+    const labels = triggerBindings.map((b) => `「${b.label ?? b.flowId}」`).join(" / ");
+    pushStep({
+      phase: "ui_trigger",
+      badge: "界面触发",
+      title: `点击 ${labels}`,
+      description: `用户在界面上触发操作，向系统提交「${seed.title}」命令。`,
+      nodeIds: [seed.id],
+      edgeIds: [],
+      domBindings: triggerBindings,
+    });
+  }
+
+  // 按广度优先分层推进（限制深度与避免循环，如驳回回流待推理队列时不死循环）
+  const visited = new Set<string>([seed.id]);
+  let frontier: { nodeId: string; viaEdgeIds: string[] }[] = [{ nodeId: seed.id, viaEdgeIds: [] }];
+  const uiViewBindingsCollected: { binding: DomBinding; nodeId: string }[] = [];
+
+  for (let depth = 0; depth < 8 && frontier.length > 0; depth++) {
+    // 同一层按节点类型分组或单节点展示，保证每一步语义单一清晰
+    const byKind = new Map<EventNodeKind, { nodes: EventNode[]; edgeIds: string[] }>();
+    for (const item of frontier) {
+      const node = nodeById[item.nodeId];
+      if (!node) continue;
+      if (!byKind.has(node.kind)) byKind.set(node.kind, { nodes: [], edgeIds: [] });
+      const group = byKind.get(node.kind)!;
+      group.nodes.push(node);
+      group.edgeIds.push(...item.viaEdgeIds);
+
+      for (const b of node.domBindings) {
+        if (b.role === "view") {
+          uiViewBindingsCollected.push({ binding: b, nodeId: node.id });
+        }
+      }
+    }
+
+    for (const [kind, group] of byKind.entries()) {
+      const titles = group.nodes.map((n) => n.title).join(" · ");
+      const primaryDesc =
+        group.nodes.length === 1
+          ? group.nodes[0].summary
+          : group.nodes.map((n) => `${n.title}：${n.summary}`).join("；");
+
+      pushStep({
+        phase: kind,
+        badge: KIND_BADGE[kind],
+        title: titles,
+        description: primaryDesc,
+        nodeIds: group.nodes.map((n) => n.id),
+        edgeIds: Array.from(new Set(group.edgeIds)),
+        domBindings: group.nodes.flatMap((n) => n.domBindings.filter((b) => b.role === "view")),
+      });
+    }
+
+    // 收集下一跳前沿
+    const nextMap = new Map<string, string[]>();
+    for (const item of frontier) {
+      for (const edge of model.edges) {
+        if (edge.from !== item.nodeId) continue;
+        if (visited.has(edge.to)) continue;
+        if (!nextMap.has(edge.to)) nextMap.set(edge.to, []);
+        nextMap.get(edge.to)!.push(edge.id);
+      }
+    }
+
+    frontier = [];
+    for (const [nextId, edgeIds] of nextMap.entries()) {
+      visited.add(nextId);
+      frontier.push({ nodeId: nextId, viaEdgeIds: edgeIds });
+    }
+  }
+
+  // 最后一步：如果下游视图投影回界面区域，明确展示界面回显闭环
+  if (uiViewBindingsCollected.length > 0) {
+    const uniqueBindings: DomBinding[] = [];
+    const seen = new Set<string>();
+    const nodeIds: string[] = [];
+    for (const item of uiViewBindingsCollected) {
+      const key = `${item.binding.screenId}:${item.binding.flowId}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        uniqueBindings.push(item.binding);
+        nodeIds.push(item.nodeId);
+      }
+    }
+    const viewLabels = uniqueBindings.map((b) => `「${b.label ?? b.flowId}」`).join("、");
+    pushStep({
+      phase: "ui_projection",
+      badge: "界面更新",
+      title: `回显至 ${viewLabels}`,
+      description: `视图投影实时刷新界面对应区域，完成从用户动作到状态反馈的完整闭环。`,
+      nodeIds: Array.from(new Set(nodeIds)),
+      edgeIds: [],
+      domBindings: uniqueBindings,
+    });
+  }
+
+  return steps;
 }

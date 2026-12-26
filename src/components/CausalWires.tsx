@@ -1,6 +1,6 @@
 import React from "react";
-import type { EventModel, FlowScreen, IframeDomRect } from "@shared/types";
-import type { EventBoardLayout } from "@/canvas/eventLayout";
+import type { EventEdge, EventModel, EventNode, FlowScreen, IframeDomRect } from "@shared/types";
+import type { EventBoardLayout, NodeBox } from "@/canvas/eventLayout";
 import { SCREEN_CHROME_HEIGHT, SCREEN_HEADER_HEIGHT } from "./ScreenFrame";
 
 interface CausalWiresProps {
@@ -10,25 +10,219 @@ interface CausalWiresProps {
   flowRectsByScreen: Record<string, Record<string, IframeDomRect>>;
   activeNodeIds: Set<string> | null;
   activeEdgeIds: Set<string> | null;
+  visitedEdgeIds?: Set<string> | null;
   showAllDomWires: boolean;
   isPulsing: boolean;
 }
 
-function edgePath(x1: number, y1: number, x2: number, y2: number, crossSlice: boolean): string {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  if (crossSlice) {
-    // Route cross-slice edges gracefully through the horizontal lane gutter so they never collide with card labels
-    const gutterOffset = dy >= 0 ? 48 : -48;
-    const midY = (y1 + y2) / 2 + gutterOffset;
-    return `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+type EdgePaletteKey = "cmd" | "evt" | "rm" | "auto";
+
+const EDGE_COLOR: Record<EdgePaletteKey, { stroke: string; marker: string }> = {
+  cmd: { stroke: "var(--em-cmd-accent)", marker: "url(#em-arrow-cmd)" },
+  evt: { stroke: "var(--em-evt-accent)", marker: "url(#em-arrow-evt)" },
+  rm: { stroke: "var(--em-rm-accent)", marker: "url(#em-arrow-rm)" },
+  auto: { stroke: "var(--em-auto-accent)", marker: "url(#em-arrow-auto)" },
+};
+
+/**
+ * 按标准 Event Modeling 语义决定连线色彩：
+ * - 命令发出（写路径向下）→ 钴蓝
+ * - 领域事件投影（事实流向视图）→ 暖橙
+ * - 视图驱动自动化 / 回显界面（读与响应）→ 翠绿
+ * - 自动化派发命令（系统决策）→ 靛紫
+ */
+function edgePaletteFor(fromNode: EventNode, edge: EventEdge): EdgePaletteKey {
+  if (fromNode.kind === "command") return "cmd";
+  if (fromNode.kind === "event") return "evt";
+  if (fromNode.kind === "read_model") return "rm";
+  if (fromNode.kind === "automation") return "auto";
+  if (edge.kind === "emits") return "cmd";
+  if (edge.kind === "projects") return "evt";
+  if (edge.kind === "automates") return "rm";
+  return "auto";
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * D2 / ELK 风格圆角正交折线生成器：
+ * 将一组正交控制点转为带圆弧倒角（r=10px）的清晰 SVG 路径，避免曲线交叉缠绕与压字。
+ */
+function buildRoundedOrthogonalPath(rawPoints: Point[], radius = 10): string {
+  // 去除连续重复点与共线中间点
+  const pts: Point[] = [];
+  for (const p of rawPoints) {
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.5) {
+      pts.push(p);
+    }
   }
-  if (Math.abs(dy) < 24) {
-    const cx = Math.max(36, Math.abs(dx) * 0.45);
-    return `M ${x1} ${y1} C ${x1 + Math.sign(dx || 1) * cx} ${y1}, ${x2 - Math.sign(dx || 1) * cx} ${y2}, ${x2} ${y2}`;
+  if (pts.length < 2) return "";
+  if (pts.length === 2) return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
+
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+
+    const v1x = p1.x - p0.x;
+    const v1y = p1.y - p0.y;
+    const v2x = p2.x - p1.x;
+    const v2y = p2.y - p1.y;
+    const len1 = Math.hypot(v1x, v1y);
+    const len2 = Math.hypot(v2x, v2y);
+
+    if (len1 < 0.5 || len2 < 0.5) {
+      d += ` L ${p1.x} ${p1.y}`;
+      continue;
+    }
+
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    const startX = p1.x - (v1x / len1) * r;
+    const startY = p1.y - (v1y / len1) * r;
+    const endX = p1.x + (v2x / len2) * r;
+    const endY = p1.y + (v2y / len2) * r;
+
+    d += ` L ${startX} ${startY} Q ${p1.x} ${p1.y} ${endX} ${endY}`;
   }
-  const cy = Math.max(32, Math.abs(dy) * 0.5);
-  return `M ${x1} ${y1} C ${x1} ${y1 + Math.sign(dy) * cy}, ${x2} ${y2 - Math.sign(dy) * cy}, ${x2} ${y2}`;
+
+  const last = pts[pts.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+}
+
+interface RoutedEdge {
+  edge: EventEdge;
+  palette: EdgePaletteKey;
+  path: string;
+  crossSlice: boolean;
+  labelPoint?: Point;
+}
+
+/**
+ * 端口分散 + 通道轨道分配正交路由算法：
+ * 1. 同一张卡片若有多条出边/入边，自动在卡片底边/顶边均匀分散锚点（不挤在同一像素）。
+ * 2. 跨列或跨层连线在泳道间隙的水平通道内自动分配独立轨道（trackOffset），彻底杜绝叠线串味。
+ */
+function routeEventEdges(model: EventModel, layout: EventBoardLayout): RoutedEdge[] {
+  const outByNode = new Map<string, EventEdge[]>();
+  const inByNode = new Map<string, EventEdge[]>();
+
+  const validEdges = model.edges.filter((e) => layout.nodes[e.from] && layout.nodes[e.to]);
+
+  for (const e of validEdges) {
+    if (!outByNode.has(e.from)) outByNode.set(e.from, []);
+    outByNode.get(e.from)!.push(e);
+    if (!inByNode.has(e.to)) inByNode.set(e.to, []);
+    inByNode.get(e.to)!.push(e);
+  }
+
+  // 按目标/源 X 坐标排序端口，减少连线交叉（Sugiyama 启发式）
+  for (const [, list] of outByNode) {
+    list.sort((a, b) => layout.nodes[a.to].x - layout.nodes[b.to].x);
+  }
+  for (const [, list] of inByNode) {
+    list.sort((a, b) => layout.nodes[a.from].x - layout.nodes[b.from].x);
+  }
+
+  const portX = (box: NodeBox, list: EventEdge[], edgeId: string) => {
+    const idx = list.findIndex((e) => e.id === edgeId);
+    const count = Math.max(1, list.length);
+    const pad = 26;
+    if (count === 1) return box.x + box.width / 2;
+    const span = Math.max(20, box.width - pad * 2);
+    return box.x + pad + (span * idx) / (count - 1);
+  };
+
+  // 为水平通道分配不重叠轨道计数
+  const channelTracks = new Map<number, number>();
+  const allocateTrack = (baseY: number, dir: 1 | -1): number => {
+    const bucket = Math.round(baseY / 16) * 16;
+    const used = channelTracks.get(bucket) ?? 0;
+    channelTracks.set(bucket, used + 1);
+    const step = 6;
+    const offset = Math.floor(used / 2) * step * (used % 2 === 0 ? dir : -dir);
+    return baseY + offset;
+  };
+
+  const results: RoutedEdge[] = [];
+
+  for (const edge of validEdges) {
+    const from = layout.nodes[edge.from];
+    const to = layout.nodes[edge.to];
+    const palette = edgePaletteFor(from.node, edge);
+    const crossSlice = from.node.sliceId !== to.node.sliceId;
+
+    const goingDown = to.y > from.y + 8;
+    const goingUp = to.y < from.y - 8;
+
+    const x1 = portX(from, outByNode.get(edge.from) ?? [edge], edge.id);
+    const x2 = portX(to, inByNode.get(edge.to) ?? [edge], edge.id);
+
+    const y1 = goingDown ? from.y + from.height : goingUp ? from.y : from.y + from.height / 2;
+    const y2 = goingDown ? to.y : goingUp ? to.y + to.height : to.y + to.height / 2;
+
+    let points: Point[];
+
+    if (Math.abs(x1 - x2) < 6 && !crossSlice) {
+      // 正上下对齐：直接走直线，最干净
+      points = [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ];
+    } else if (goingDown || goingUp) {
+      // 选择紧贴源卡片出口泳道边界的水平通道（避开中间其他泳道卡片）
+      const rawChannelY = goingDown
+        ? from.y + from.height + 14
+        : from.y - 14;
+      const channelY = allocateTrack(rawChannelY, goingDown ? 1 : -1);
+
+      // 如果跨越中间整层泳道且目标在另一列，先走安全垂直通道再进目标
+      if (crossSlice && Math.abs(y2 - y1) > 130) {
+        const targetEntryY = allocateTrack(goingDown ? to.y - 14 : to.y + to.height + 14, goingDown ? -1 : 1);
+        const midX = to.x > from.x ? to.x - 11 : to.x + to.width + 11;
+        points = [
+          { x: x1, y: y1 },
+          { x: x1, y: channelY },
+          { x: midX, y: channelY },
+          { x: midX, y: targetEntryY },
+          { x: x2, y: targetEntryY },
+          { x: x2, y: y2 },
+        ];
+      } else {
+        points = [
+          { x: x1, y: y1 },
+          { x: x1, y: channelY },
+          { x: x2, y: channelY },
+          { x: x2, y: y2 },
+        ];
+      }
+    } else {
+      // 同泳道水平连接：稍微绕到泳道上沿间隙避免穿卡片
+      const channelY = allocateTrack(from.y - 14, -1);
+      points = [
+        { x: x1, y: from.y },
+        { x: x1, y: channelY },
+        { x: x2, y: channelY },
+        { x: x2, y: to.y },
+      ];
+    }
+
+    const midPoint = points[Math.floor(points.length / 2)];
+    results.push({
+      edge,
+      palette,
+      path: buildRoundedOrthogonalPath(points, 9),
+      crossSlice,
+      labelPoint: edge.label ? midPoint : undefined,
+    });
+  }
+
+  return results;
 }
 
 export const CausalWires: React.FC<CausalWiresProps> = ({
@@ -38,6 +232,7 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
   flowRectsByScreen,
   activeNodeIds,
   activeEdgeIds,
+  visitedEdgeIds,
   showAllDomWires,
   isPulsing,
 }) => {
@@ -47,7 +242,8 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
     return m;
   }, [screens]);
 
-  // Compute live DOM -> Event Model wires when active or X-Ray is enabled
+  const routedEdges = React.useMemo(() => routeEventEdges(model, layout), [model, layout]);
+
   const domWires: {
     id: string;
     x1: number;
@@ -55,7 +251,6 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
     x2: number;
     y2: number;
     role: "trigger" | "view";
-    highlighted: boolean;
   }[] = [];
 
   if (showAllDomWires || activeNodeIds) {
@@ -89,7 +284,6 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
           x2: binding.role === "trigger" ? nodeAnchorX : domWorldX,
           y2: binding.role === "trigger" ? nodeAnchorY : domWorldY,
           role: binding.role,
-          highlighted: isActiveNode || showAllDomWires,
         });
       }
     }
@@ -109,78 +303,74 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
       }}
     >
       <defs>
-        <marker id="em-arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--ink-muted)" opacity="0.55" />
-        </marker>
-        <marker id="em-arrow-cmd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <marker id="em-arrow-cmd" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--em-cmd-accent)" />
         </marker>
-        <marker id="em-arrow-view" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <marker id="em-arrow-evt" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--em-evt-accent)" />
+        </marker>
+        <marker id="em-arrow-rm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--em-rm-accent)" />
         </marker>
-        <marker id="em-arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--brand)" />
+        <marker id="em-arrow-auto" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--em-auto-accent)" />
         </marker>
       </defs>
 
-      {/* Intra-Event-Model edges */}
-      {model.edges.map((edge) => {
-        const from = layout.nodes[edge.from];
-        const to = layout.nodes[edge.to];
-        if (!from || !to) return null;
-
-        const sameRow = Math.abs(from.y - to.y) < 20;
-        const goingDown = to.y > from.y;
-
-        const x1 = sameRow
-          ? to.x > from.x
-            ? from.x + from.width
-            : from.x
-          : from.x + from.width / 2;
-        const y1 = sameRow
-          ? from.y + from.height / 2
-          : goingDown
-            ? from.y + from.height
-            : from.y;
-
-        const x2 = sameRow
-          ? to.x > from.x
-            ? to.x
-            : to.x + to.width
-          : to.x + to.width / 2;
-        const y2 = sameRow
-          ? to.y + to.height / 2
-          : goingDown
-            ? to.y
-            : to.y + to.height;
-
+      {/* 事件建模内部语义彩色正交圆角连线 */}
+      {routedEdges.map(({ edge, palette, path, crossSlice, labelPoint }) => {
+        const color = EDGE_COLOR[palette];
         const isHighlighted = activeEdgeIds ? activeEdgeIds.has(edge.id) : false;
-        const isDimmed = activeEdgeIds !== null && !isHighlighted;
-        const crossSlice = from.node.sliceId !== to.node.sliceId;
-
-        const stroke = isHighlighted ? "var(--brand)" : "var(--ink-muted)";
+        const isVisited = visitedEdgeIds ? visitedEdgeIds.has(edge.id) : false;
+        const isDimmed = activeEdgeIds !== null && !isHighlighted && !isVisited;
 
         return (
           <g key={edge.id}>
             <path
-              d={edgePath(x1, y1, x2, y2, crossSlice)}
+              d={path}
               fill="none"
-              stroke={stroke}
-              strokeWidth={isHighlighted ? 2.2 : 1.25}
-              strokeDasharray={crossSlice && !isHighlighted ? "4 4" : undefined}
-              strokeOpacity={isDimmed ? 0.12 : isHighlighted ? 0.92 : crossSlice ? 0.34 : 0.45}
-              markerEnd={isHighlighted ? "url(#em-arrow-active)" : "url(#em-arrow-muted)"}
+              stroke={color.stroke}
+              strokeWidth={isHighlighted ? 2.6 : isVisited ? 2 : 1.55}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={crossSlice && !isHighlighted ? "5 4" : undefined}
+              strokeOpacity={isDimmed ? 0.1 : isHighlighted ? 1 : isVisited ? 0.65 : crossSlice ? 0.5 : 0.66}
+              markerEnd={color.marker}
               className={isHighlighted && isPulsing ? "causal-wire-animated" : undefined}
               style={{ transition: "stroke-opacity 180ms ease, stroke-width 180ms ease" }}
             />
+            {edge.label && labelPoint && !isDimmed && (
+              <g transform={`translate(${labelPoint.x}, ${labelPoint.y})`}>
+                <rect
+                  x={-24}
+                  y={-9}
+                  width={48}
+                  height={18}
+                  rx={9}
+                  fill="var(--chrome-solid)"
+                  stroke={color.stroke}
+                  strokeWidth={1}
+                  opacity={0.94}
+                />
+                <text
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill={color.stroke}
+                  fontSize={9.5}
+                  fontWeight={600}
+                >
+                  {edge.label}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}
 
-      {/* Cross-Layer Live DOM <-> Event Modeling Causal Wires */}
+      {/* 跨层 live DOM <-> 事件建模因果连线 */}
       {domWires.map((w) => {
         const color = w.role === "trigger" ? "var(--em-cmd-accent)" : "var(--em-rm-accent)";
-        const marker = w.role === "trigger" ? "url(#em-arrow-cmd)" : "url(#em-arrow-view)";
+        const marker = w.role === "trigger" ? "url(#em-arrow-cmd)" : "url(#em-arrow-rm)";
         const midY = (w.y1 + w.y2) / 2;
         const d = `M ${w.x1} ${w.y1} C ${w.x1} ${midY}, ${w.x2} ${midY}, ${w.x2} ${w.y2}`;
 
@@ -190,8 +380,8 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
               d={d}
               fill="none"
               stroke={color}
-              strokeWidth={activeNodeIds ? 2.2 : 1.6}
-              strokeOpacity={activeNodeIds ? 0.88 : 0.55}
+              strokeWidth={activeNodeIds ? 2.4 : 1.7}
+              strokeOpacity={activeNodeIds ? 0.94 : 0.62}
               markerEnd={marker}
               className={isPulsing || activeNodeIds ? "causal-wire-animated" : undefined}
             />

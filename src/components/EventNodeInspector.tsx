@@ -7,6 +7,7 @@ import {
   Flame,
   Link2,
   MessageSquarePlus,
+  Play,
   Plus,
   Trash2,
   X,
@@ -22,6 +23,7 @@ interface EventNodeInspectorProps {
   onFocusDomBinding: (screenId: string, flowId: string) => void;
   onOpenTerm: (term: string) => void;
   onCreateCommentOnNode: (nodeId: string) => void;
+  onStartWalkthrough: (nodeId: string) => void;
 }
 
 const KIND_STYLE = {
@@ -39,6 +41,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
   onFocusDomBinding,
   onOpenTerm,
   onCreateCommentOnNode,
+  onStartWalkthrough,
 }) => {
   const [addingField, setAddingField] = useState(false);
   const [fieldName, setFieldName] = useState("");
@@ -161,8 +164,19 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
           <button
             type="button"
             className="icon-btn"
+            style={{ width: 28, height: 28, color: "var(--brand)" }}
+            data-tip="从此节点分步推演流程"
+            data-tip-side="bottom"
+            onClick={() => onStartWalkthrough(node.id)}
+          >
+            <Play size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
             style={{ width: 28, height: 28 }}
-            title="对此节点添加决策批注"
+            data-tip="添加决策批注"
+            data-tip-side="bottom"
             onClick={() => onCreateCommentOnNode(node.id)}
           >
             <MessageSquarePlus size={14} />
@@ -171,7 +185,8 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28, color: "var(--danger)" }}
-            title="删除节点"
+            data-tip="删除节点"
+            data-tip-side="bottom"
             onClick={() => onDeleteNode(node.id)}
           >
             <Trash2 size={14} />
@@ -180,7 +195,8 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            title="关闭 (Esc)"
+            data-tip="关闭 (Esc)"
+            data-tip-side="bottom"
             onClick={onClose}
           >
             <X size={15} />

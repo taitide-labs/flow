@@ -14,7 +14,7 @@
     {
       "id": "slice-prompt",
       "order": 2,
-      "title": "发送指令与智能体轮次",
+      "title": "发送指令与智能体推理",
       "pattern": "automation",
       "screenIds": [
         "workspace-main"
@@ -23,7 +23,7 @@
     {
       "id": "slice-execution",
       "order": 3,
-      "title": "工具调用与终端流",
+      "title": "沙箱工具与终端流",
       "pattern": "automation",
       "screenIds": [
         "workspace-main"
@@ -45,8 +45,8 @@
       "sliceId": "slice-sessions",
       "kind": "command",
       "title": "创建会话",
-      "summary": "初始化一个绑定独立 Git Worktree 与模型配置的隔离会话。",
-      "aggregate": "会话",
+      "summary": "初始化绑定独立 Git Worktree 与模型配置的隔离会话。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "workspacePath",
@@ -74,7 +74,7 @@
           "when": "执行 创建会话(branchMode='worktree')",
           "then": [
             "产生「会话已创建」事件",
-            "左侧会话列表顶部置顶新会话"
+            "左侧会话列表置顶新会话"
           ],
           "status": "approved"
         }
@@ -97,8 +97,8 @@
       "sliceId": "slice-sessions",
       "kind": "event",
       "title": "会话已创建",
-      "summary": "记录工作区会话已成功分配并持久化到事件日志。",
-      "aggregate": "会话",
+      "summary": "记录工作区会话已成功分配并持久化到事件流。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "sessionId",
@@ -108,11 +108,6 @@
         {
           "name": "worktreeRef",
           "type": "string",
-          "required": true
-        },
-        {
-          "name": "createdAt",
-          "type": "timestamp",
           "required": true
         }
       ],
@@ -128,7 +123,7 @@
       "kind": "read_model",
       "title": "会话列表视图",
       "summary": "投影到左侧栏的会话清单，实时展示运行状态与待审批标记。",
-      "aggregate": "会话",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "items",
@@ -160,7 +155,7 @@
       "kind": "command",
       "title": "发送消息",
       "summary": "将人类指令与附带上下文提交到当前活跃会话。",
-      "aggregate": "对话",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "sessionId",
@@ -188,7 +183,7 @@
           "when": "执行 发送消息(text='修复 WebSocket 重连风暴')",
           "then": [
             "产生「用户消息已提交」事件",
-            "智能体循环启动第 4 轮推理"
+            "待推理队列新增一条待处理任务"
           ],
           "status": "approved"
         },
@@ -200,8 +195,8 @@
           ],
           "when": "执行 发送消息(text='退避上限控制在 15 秒内')",
           "then": [
-            "产生带 steer=true 标记的消息事件",
-            "在下一步推理前注入上下文，不中断当前工具"
+            "产生带 steer=true 标记的事件",
+            "在下一步推理前注入上下文"
           ],
           "status": "proposed"
         }
@@ -224,16 +219,11 @@
       "sliceId": "slice-prompt",
       "kind": "event",
       "title": "用户消息已提交",
-      "summary": "人类输入已写入会话事件流，作为触发智能体执行的事实源。",
-      "aggregate": "对话",
+      "summary": "人类输入已写入会话事件流，成为后续推理的不可变事实。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "messageId",
-          "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "sessionId",
           "type": "uuid",
           "required": true
         },
@@ -251,12 +241,32 @@
       ]
     },
     {
+      "id": "rm-pending-turns",
+      "sliceId": "slice-prompt",
+      "kind": "read_model",
+      "title": "待推理队列",
+      "summary": "标准 Automation 消费的待办视图（To-Do List），驱动智能体主循环。",
+      "aggregate": "会话与对话流",
+      "fields": [
+        {
+          "name": "queuedTurns",
+          "type": "TurnTask[]",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "执行轮次"
+      ]
+    },
+    {
       "id": "auto-agent-loop",
       "sliceId": "slice-prompt",
       "kind": "automation",
       "title": "智能体主循环",
-      "summary": "编排模型推理步骤、下发工具调用，并在高风险写入前暂停等待审批。",
-      "aggregate": "运行时",
+      "summary": "消费「待推理队列」并调用模型推理，随后通过标准命令下发动作或补丁。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "maxSteps",
@@ -276,10 +286,10 @@
           "given": [
             "策略为 gate-writes"
           ],
-          "when": "模型生成代码补丁",
+          "when": "模型决策需要修改代码文件",
           "then": [
-            "产生「变更补丁已提议」事件",
-            "执行轮次暂停并等待人工决策"
+            "下发「产出推理动作」命令并产生「变更补丁已提议」",
+            "执行轮次暂停等待审批"
           ],
           "status": "approved"
         }
@@ -292,12 +302,38 @@
       ]
     },
     {
+      "id": "cmd-emit-turn-action",
+      "sliceId": "slice-prompt",
+      "kind": "command",
+      "title": "下发推理动作",
+      "summary": "自动化循环提交本轮模型决策：输出回复、发起工具调用或提议代码补丁。",
+      "aggregate": "会话与对话流",
+      "fields": [
+        {
+          "name": "turnId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "actionType",
+          "type": "'reply' | 'tool' | 'patch'",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "执行轮次",
+        "工具调用"
+      ]
+    },
+    {
       "id": "evt-turn-streamed",
       "sliceId": "slice-prompt",
       "kind": "event",
-      "title": "回复内容已流式产出",
-      "summary": "记录增量文本、思考摘要与工具执行进度。",
-      "aggregate": "对话",
+      "title": "回复内容已产出",
+      "summary": "记录智能体流式文本、工具摘要与 Token 消耗。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "turnId",
@@ -308,11 +344,6 @@
           "name": "delta",
           "type": "string",
           "required": true
-        },
-        {
-          "name": "tokenUsage",
-          "type": "TokenMetrics",
-          "required": false
         }
       ],
       "gwt": [],
@@ -326,8 +357,8 @@
       "sliceId": "slice-prompt",
       "kind": "read_model",
       "title": "对话记录视图",
-      "summary": "中间栏按时间顺序展示用户提问、工具卡片与助手回复。",
-      "aggregate": "对话",
+      "summary": "投影到中间栏的完整对话流，汇总用户提问、工具卡片与助手回复。",
+      "aggregate": "会话与对话流",
       "fields": [
         {
           "name": "entries",
@@ -358,8 +389,8 @@
       "sliceId": "slice-execution",
       "kind": "event",
       "title": "工具调用已发起",
-      "summary": "模型请求执行沙箱命令、读取文件或生成代码补丁。",
-      "aggregate": "执行层",
+      "summary": "记录需要由隔离沙箱运行的命令或测试任务。",
+      "aggregate": "沙箱执行流",
       "fields": [
         {
           "name": "callId",
@@ -368,12 +399,27 @@
         },
         {
           "name": "tool",
-          "type": "'shell' | 'read' | 'patch'",
+          "type": "'shell' | 'read' | 'test'",
           "required": true
-        },
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "工具调用"
+      ]
+    },
+    {
+      "id": "rm-tool-queue",
+      "sliceId": "slice-execution",
+      "kind": "read_model",
+      "title": "待运行工具队列",
+      "summary": "沙箱执行器订阅的待办队列，确保工具按序受控执行。",
+      "aggregate": "沙箱执行流",
+      "fields": [
         {
-          "name": "args",
-          "type": "Record<string, unknown>",
+          "name": "pendingCalls",
+          "type": "ToolCall[]",
           "required": true
         }
       ],
@@ -388,18 +434,13 @@
       "sliceId": "slice-execution",
       "kind": "automation",
       "title": "沙箱执行器",
-      "summary": "在隔离 PTY 沙箱内运行终端命令并实时推送标准输出。",
-      "aggregate": "执行层",
+      "summary": "消费待运行工具队列，在隔离 PTY 沙箱内执行命令并汇报输出帧。",
+      "aggregate": "沙箱执行流",
       "fields": [
         {
           "name": "timeoutMs",
           "type": "number",
           "required": true
-        },
-        {
-          "name": "ptyCols",
-          "type": "number",
-          "required": false
         }
       ],
       "gwt": [],
@@ -410,21 +451,16 @@
       ]
     },
     {
-      "id": "evt-terminal-chunk",
+      "id": "cmd-report-terminal",
       "sliceId": "slice-execution",
-      "kind": "event",
-      "title": "终端输出已推送",
-      "summary": "带 ANSI 颜色与退出码信息的实时终端帧。",
-      "aggregate": "执行层",
+      "kind": "command",
+      "title": "记录终端输出",
+      "summary": "沙箱将实时 stdout/stderr 与退出码提交到执行事件流。",
+      "aggregate": "沙箱执行流",
       "fields": [
         {
           "name": "callId",
           "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "stream",
-          "type": "'stdout' | 'stderr'",
           "required": true
         },
         {
@@ -440,44 +476,12 @@
       ]
     },
     {
-      "id": "rm-terminal-stream",
-      "sliceId": "slice-execution",
-      "kind": "read_model",
-      "title": "终端输出视图",
-      "summary": "右侧工作台实时终端缓冲区，与当前工具调用同步。",
-      "aggregate": "执行层",
-      "fields": [
-        {
-          "name": "lines",
-          "type": "AnsiLine[]",
-          "required": true
-        },
-        {
-          "name": "exitCode",
-          "type": "number | null",
-          "required": false
-        }
-      ],
-      "gwt": [],
-      "domBindings": [
-        {
-          "screenId": "workspace-main",
-          "flowId": "workbench.terminal",
-          "role": "view",
-          "label": "右侧终端面板"
-        }
-      ],
-      "terms": [
-        "工具调用"
-      ]
-    },
-    {
       "id": "cmd-interrupt-turn",
       "sliceId": "slice-execution",
       "kind": "command",
       "title": "中断执行",
-      "summary": "向沙箱进程发送 SIGINT 并安全终止当前推理轮次。",
-      "aggregate": "执行层",
+      "summary": "人工点击中断按钮，向沙箱发送 SIGINT 终止当前进程。",
+      "aggregate": "沙箱执行流",
       "fields": [
         {
           "name": "sessionId",
@@ -505,12 +509,64 @@
       ]
     },
     {
+      "id": "evt-terminal-chunk",
+      "sliceId": "slice-execution",
+      "kind": "event",
+      "title": "终端输出已推送",
+      "summary": "带 ANSI 颜色与退出状态码的结构化终端输出事件。",
+      "aggregate": "沙箱执行流",
+      "fields": [
+        {
+          "name": "callId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "exitCode",
+          "type": "number | null",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "工具调用"
+      ]
+    },
+    {
+      "id": "rm-terminal-stream",
+      "sliceId": "slice-execution",
+      "kind": "read_model",
+      "title": "终端输出视图",
+      "summary": "右侧工作台实时终端投影，同步展示当前命令输出。",
+      "aggregate": "沙箱执行流",
+      "fields": [
+        {
+          "name": "lines",
+          "type": "AnsiLine[]",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "workbench.terminal",
+          "role": "view",
+          "label": "右侧终端面板"
+        }
+      ],
+      "terms": [
+        "工具调用"
+      ]
+    },
+    {
       "id": "evt-diff-proposed",
       "sliceId": "slice-approval",
       "kind": "event",
       "title": "变更补丁已提议",
-      "summary": "智能体生成统一差异补丁，等待人类审阅与决策。",
-      "aggregate": "工作区",
+      "summary": "智能体暂存代码差异补丁，等待人类在审批闸门拍板。",
+      "aggregate": "代码工作区流",
       "fields": [
         {
           "name": "patchId",
@@ -520,11 +576,6 @@
         {
           "name": "filesChanged",
           "type": "number",
-          "required": true
-        },
-        {
-          "name": "unifiedDiff",
-          "type": "string",
           "required": true
         }
       ],
@@ -540,8 +591,8 @@
       "sliceId": "slice-approval",
       "kind": "read_model",
       "title": "差异检视视图",
-      "summary": "右侧栏代码变更块投影，清晰呈现增删行与待审状态。",
-      "aggregate": "工作区",
+      "summary": "右侧代码差异面板投影，呈现待审增删行与状态标签。",
+      "aggregate": "代码工作区流",
       "fields": [
         {
           "name": "files",
@@ -572,8 +623,8 @@
       "sliceId": "slice-approval",
       "kind": "command",
       "title": "批准变更",
-      "summary": "人类拍板通过当前补丁，将其原子化应用到会话分支。",
-      "aggregate": "工作区",
+      "summary": "人类拍板通过当前补丁，将其原子化应用到工作树。",
+      "aggregate": "代码工作区流",
       "fields": [
         {
           "name": "patchId",
@@ -591,12 +642,12 @@
           "id": "gwt-approve-1",
           "title": "应用补丁并自动复测",
           "given": [
-            "补丁 #p-204 在 src/runtime/retry.ts 处于待审批态"
+            "补丁 #p-204 处于待审批态"
           ],
           "when": "执行 批准变更(patchId='p-204', runVerification=true)",
           "then": [
             "产生「补丁已应用」事件",
-            "沙箱执行器自动复跑单元测试"
+            "右侧差异面板状态切换为已应用"
           ],
           "status": "proposed"
         }
@@ -615,37 +666,12 @@
       ]
     },
     {
-      "id": "evt-patch-applied",
-      "sliceId": "slice-approval",
-      "kind": "event",
-      "title": "补丁已应用",
-      "summary": "代码补丁已干净落盘到当前工作树。",
-      "aggregate": "工作区",
-      "fields": [
-        {
-          "name": "patchId",
-          "type": "uuid",
-          "required": true
-        },
-        {
-          "name": "commitSha",
-          "type": "string",
-          "required": true
-        }
-      ],
-      "gwt": [],
-      "domBindings": [],
-      "terms": [
-        "变更补丁"
-      ]
-    },
-    {
       "id": "cmd-reject-diff",
       "sliceId": "slice-approval",
       "kind": "command",
       "title": "驳回变更",
-      "summary": "拒绝当前补丁并附上原因，将反馈回流至智能体下一轮修正。",
-      "aggregate": "工作区",
+      "summary": "拒绝当前补丁并附上原因，自动回流待推理队列让智能体修正。",
+      "aggregate": "代码工作区流",
       "fields": [
         {
           "name": "patchId",
@@ -670,6 +696,56 @@
       "terms": [
         "变更补丁",
         "审批闸门"
+      ]
+    },
+    {
+      "id": "evt-patch-applied",
+      "sliceId": "slice-approval",
+      "kind": "event",
+      "title": "补丁已应用",
+      "summary": "补丁已原子化提交至当前会话工作树。",
+      "aggregate": "代码工作区流",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "commitSha",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "变更补丁"
+      ]
+    },
+    {
+      "id": "evt-patch-rejected",
+      "sliceId": "slice-approval",
+      "kind": "event",
+      "title": "补丁已驳回",
+      "summary": "记录人工驳回意见，驱动下一轮修正推理。",
+      "aggregate": "代码工作区流",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "变更补丁"
       ]
     }
   ],
@@ -701,82 +777,118 @@
     {
       "id": "e5",
       "from": "evt-message-submitted",
+      "to": "rm-pending-turns",
+      "kind": "projects"
+    },
+    {
+      "id": "e6",
+      "from": "rm-pending-turns",
       "to": "auto-agent-loop",
       "kind": "automates"
     },
     {
-      "id": "e6",
+      "id": "e7",
       "from": "auto-agent-loop",
+      "to": "cmd-emit-turn-action",
+      "kind": "triggers"
+    },
+    {
+      "id": "e8",
+      "from": "cmd-emit-turn-action",
       "to": "evt-turn-streamed",
       "kind": "emits"
     },
     {
-      "id": "e7",
+      "id": "e9",
       "from": "evt-turn-streamed",
       "to": "rm-message-feed",
       "kind": "projects"
     },
     {
-      "id": "e8",
-      "from": "auto-agent-loop",
+      "id": "e10",
+      "from": "cmd-emit-turn-action",
       "to": "evt-tool-requested",
       "kind": "emits"
     },
     {
-      "id": "e9",
+      "id": "e11",
+      "from": "cmd-emit-turn-action",
+      "to": "evt-diff-proposed",
+      "kind": "emits"
+    },
+    {
+      "id": "e12",
       "from": "evt-tool-requested",
+      "to": "rm-tool-queue",
+      "kind": "projects"
+    },
+    {
+      "id": "e13",
+      "from": "rm-tool-queue",
       "to": "auto-sandbox-exec",
       "kind": "automates"
     },
     {
-      "id": "e10",
+      "id": "e14",
       "from": "auto-sandbox-exec",
+      "to": "cmd-report-terminal",
+      "kind": "triggers"
+    },
+    {
+      "id": "e15",
+      "from": "cmd-report-terminal",
       "to": "evt-terminal-chunk",
       "kind": "emits"
     },
     {
-      "id": "e11",
-      "from": "evt-terminal-chunk",
-      "to": "rm-terminal-stream",
-      "kind": "projects"
-    },
-    {
-      "id": "e12",
+      "id": "e16",
       "from": "cmd-interrupt-turn",
       "to": "evt-terminal-chunk",
       "kind": "emits",
       "label": "SIGINT"
     },
     {
-      "id": "e13",
-      "from": "auto-agent-loop",
-      "to": "evt-diff-proposed",
-      "kind": "emits"
+      "id": "e17",
+      "from": "evt-terminal-chunk",
+      "to": "rm-terminal-stream",
+      "kind": "projects"
     },
     {
-      "id": "e14",
+      "id": "e18",
       "from": "evt-diff-proposed",
       "to": "rm-diff-view",
       "kind": "projects"
     },
     {
-      "id": "e15",
+      "id": "e19",
       "from": "cmd-approve-diff",
       "to": "evt-patch-applied",
       "kind": "emits"
     },
     {
-      "id": "e16",
+      "id": "e20",
       "from": "evt-patch-applied",
       "to": "rm-diff-view",
       "kind": "projects"
     },
     {
-      "id": "e17",
+      "id": "e21",
       "from": "cmd-reject-diff",
-      "to": "auto-agent-loop",
-      "kind": "triggers",
-      "label": "反馈"
+      "to": "evt-patch-rejected",
+      "kind": "emits"
+    },
+    {
+      "id": "e22",
+      "from": "evt-patch-rejected",
+      "to": "rm-diff-view",
+      "kind": "projects"
+    },
+    {
+      "id": "e23",
+      "from": "evt-patch-rejected",
+      "to": "rm-pending-turns",
+      "kind": "projects",
+      "label": "反馈重推"
     }
   ]
 }
