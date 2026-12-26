@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/taitide-labs/flow/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* normalize omitted optional arrays in model, glossary, and tokens ([@superxxl](https://github.com/superxxl)) ([3ae444c](https://github.com/taitide-labs/flow/commit/3ae444ce4dbc56c51cb736b997ef812435681b95))
+
 ## [0.2.0](https://github.com/taitide-labs/flow/compare/v0.1.0...v0.2.0) (2026-12-26)
 
 
