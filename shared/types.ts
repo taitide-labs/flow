@@ -14,7 +14,7 @@ export type DeviceChrome = "mobile" | "desktop" | "browser" | "none";
 export const BREAKPOINTS: Record<BreakpointId, BreakpointSpec> = {
   mobile: {
     id: "mobile",
-    label: "Mobile",
+    label: "移动端",
     shortLabel: "390",
     width: 390,
     height: 844,
@@ -22,7 +22,7 @@ export const BREAKPOINTS: Record<BreakpointId, BreakpointSpec> = {
   },
   tablet: {
     id: "tablet",
-    label: "Tablet",
+    label: "平板",
     shortLabel: "768",
     width: 768,
     height: 1024,
@@ -30,7 +30,7 @@ export const BREAKPOINTS: Record<BreakpointId, BreakpointSpec> = {
   },
   desktop: {
     id: "desktop",
-    label: "Desktop",
+    label: "桌面端",
     shortLabel: "1280",
     width: 1280,
     height: 800,
@@ -38,7 +38,7 @@ export const BREAKPOINTS: Record<BreakpointId, BreakpointSpec> = {
   },
   wide: {
     id: "wide",
-    label: "Wide Web",
+    label: "宽屏 Web",
     shortLabel: "1440",
     width: 1440,
     height: 900,

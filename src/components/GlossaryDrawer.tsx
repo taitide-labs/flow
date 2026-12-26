@@ -22,7 +22,7 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
   const [query, setQuery] = useState(highlightedTerm ?? "");
   const [adding, setAdding] = useState(false);
   const [termName, setTermName] = useState("");
-  const [context, setContext] = useState("Core Runtime");
+  const [context, setContext] = useState("核心运行时");
   const [definition, setDefinition] = useState("");
 
   const nodeMap = React.useMemo(() => {
@@ -48,7 +48,7 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
       id: `term-${Date.now()}`,
       term: termName.trim(),
       aliases: [],
-      context: context.trim() || "Domain",
+      context: context.trim() || "领域",
       definition: definition.trim(),
       linkedNodeIds: [],
     });
@@ -78,13 +78,13 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 600 }}>
           <BookOpen size={15} style={{ color: "var(--brand)" }} />
-          <span>Ubiquitous Language</span>
+          <span>统一语言（领域词典）</span>
         </div>
         <div style={{ display: "flex", gap: 4 }}>
-          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} title="Add domain term" onClick={() => setAdding((v) => !v)}>
+          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} title="新增领域词" onClick={() => setAdding((v) => !v)}>
             <Plus size={14} />
           </button>
-          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} title="Close" onClick={onClose}>
+          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} title="关闭" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -95,7 +95,7 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter domain terms..."
+          placeholder="搜索术语或别名..."
           style={{
             width: "100%",
             border: "1px solid var(--chrome-border)",
@@ -123,29 +123,29 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
           <input
             value={termName}
             onChange={(e) => setTermName(e.target.value)}
-            placeholder="Canonical Term (e.g. Worktree)"
+            placeholder="标准术语（如：工作树）"
             autoFocus
             style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
           />
           <input
             value={context}
             onChange={(e) => setContext(e.target.value)}
-            placeholder="Bounded Context"
+            placeholder="限界上下文"
             style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
           />
           <textarea
             value={definition}
             onChange={(e) => setDefinition(e.target.value)}
-            placeholder="Precise shared definition..."
+            placeholder="清晰、无歧义的统一定义..."
             rows={2}
             style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12, resize: "none" }}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
             <button type="button" className="pill-btn" style={{ height: 26, fontSize: 11 }} onClick={() => setAdding(false)}>
-              Cancel
+              取消
             </button>
             <button type="submit" className="pill-btn is-primary" style={{ height: 26, fontSize: 11 }}>
-              Save
+              保存
             </button>
           </div>
         </form>
@@ -167,12 +167,18 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
               <strong style={{ fontSize: 13.5, letterSpacing: "-0.01em" }}>{item.term}</strong>
-              <span className="mono" style={{ fontSize: 10, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 6px", borderRadius: 5 }}>
+              <span style={{ fontSize: 10, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 6px", borderRadius: 5 }}>
                 {item.context}
               </span>
             </div>
 
-            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: "var(--ink-secondary)" }}>{item.definition}</p>
+            {item.aliases.length > 0 && (
+              <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
+                {item.aliases.join(" / ")}
+              </div>
+            )}
+
+            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>{item.definition}</p>
 
             {item.linkedNodeIds.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 2 }}>

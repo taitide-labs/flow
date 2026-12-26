@@ -1,11 +1,11 @@
 {
   "x": 80,
-  "y": 1060,
+  "y": 980,
   "slices": [
     {
       "id": "slice-sessions",
       "order": 1,
-      "title": "Session Lifecycle",
+      "title": "会话生命周期",
       "pattern": "state_change",
       "screenIds": [
         "workspace-main"
@@ -14,17 +14,16 @@
     {
       "id": "slice-prompt",
       "order": 2,
-      "title": "Prompt & Agent Turn",
+      "title": "发送指令与智能体轮次",
       "pattern": "automation",
       "screenIds": [
-        "workspace-main",
-        "mobile-companion"
+        "workspace-main"
       ]
     },
     {
       "id": "slice-execution",
       "order": 3,
-      "title": "Tool & Terminal Stream",
+      "title": "工具调用与终端流",
       "pattern": "automation",
       "screenIds": [
         "workspace-main"
@@ -33,11 +32,10 @@
     {
       "id": "slice-approval",
       "order": 4,
-      "title": "Patch & Human Approval",
+      "title": "代码变更与人工审批",
       "pattern": "state_change",
       "screenIds": [
-        "workspace-main",
-        "mobile-companion"
+        "workspace-main"
       ]
     }
   ],
@@ -46,9 +44,9 @@
       "id": "cmd-create-session",
       "sliceId": "slice-sessions",
       "kind": "command",
-      "title": "CreateSession",
-      "summary": "Starts a new isolated harness session bound to a git worktree and model profile.",
-      "aggregate": "Session",
+      "title": "创建会话",
+      "summary": "初始化一个绑定独立 Git Worktree 与模型配置的隔离会话。",
+      "aggregate": "会话",
       "fields": [
         {
           "name": "workspacePath",
@@ -69,14 +67,14 @@
       "gwt": [
         {
           "id": "gwt-create-1",
-          "title": "Initialize clean worktree session",
+          "title": "从主分支拉起干净工作区",
           "given": [
-            "Repository has clean HEAD on main"
+            "仓库 main 分支处于干净状态"
           ],
-          "when": "CreateSession(branchMode='worktree')",
+          "when": "执行 创建会话(branchMode='worktree')",
           "then": [
-            "SessionCreated emitted with new sessionId",
-            "SessionList prepends active item"
+            "产生「会话已创建」事件",
+            "左侧会话列表顶部置顶新会话"
           ],
           "status": "approved"
         }
@@ -86,21 +84,21 @@
           "screenId": "workspace-main",
           "flowId": "sessions.create",
           "role": "trigger",
-          "label": "New Session"
+          "label": "新建对话按钮"
         }
       ],
       "terms": [
-        "Session",
-        "Harness"
+        "会话",
+        "智能体外壳"
       ]
     },
     {
       "id": "evt-session-created",
       "sliceId": "slice-sessions",
       "kind": "event",
-      "title": "SessionCreated",
-      "summary": "Persisted immutable record that a workspace session has been provisioned.",
-      "aggregate": "Session",
+      "title": "会话已创建",
+      "summary": "记录工作区会话已成功分配并持久化到事件日志。",
+      "aggregate": "会话",
       "fields": [
         {
           "name": "sessionId",
@@ -121,16 +119,16 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "Session"
+        "会话"
       ]
     },
     {
       "id": "rm-session-list",
       "sliceId": "slice-sessions",
       "kind": "read_model",
-      "title": "SessionList",
-      "summary": "Left-rail projection of active and archived sessions with live turn badges.",
-      "aggregate": "Session",
+      "title": "会话列表视图",
+      "summary": "投影到左侧栏的会话清单，实时展示运行状态与待审批标记。",
+      "aggregate": "会话",
       "fields": [
         {
           "name": "items",
@@ -138,7 +136,7 @@
           "required": true
         },
         {
-          "name": "unreadApprovals",
+          "name": "pendingApprovals",
           "type": "number",
           "required": true
         }
@@ -149,20 +147,20 @@
           "screenId": "workspace-main",
           "flowId": "sessions.list",
           "role": "view",
-          "label": "Sessions Rail"
+          "label": "左侧会话列表"
         }
       ],
       "terms": [
-        "Session"
+        "会话"
       ]
     },
     {
       "id": "cmd-send-message",
       "sliceId": "slice-prompt",
       "kind": "command",
-      "title": "SendMessage",
-      "summary": "Submits human intent and optional file/DOM context into the active session.",
-      "aggregate": "Conversation",
+      "title": "发送消息",
+      "summary": "将人类指令与附带上下文提交到当前活跃会话。",
+      "aggregate": "对话",
       "fields": [
         {
           "name": "sessionId",
@@ -183,27 +181,27 @@
       "gwt": [
         {
           "id": "gwt-send-1",
-          "title": "Queue message while idle",
+          "title": "空闲状态下发起新轮次",
           "given": [
-            "Session status is idle"
+            "当前会话处于空闲状态"
           ],
-          "when": "SendMessage(text='Fix flaky websocket retry')",
+          "when": "执行 发送消息(text='修复 WebSocket 重连风暴')",
           "then": [
-            "UserMessageSubmitted emitted",
-            "AgentLoopRunner starts Turn #4"
+            "产生「用户消息已提交」事件",
+            "智能体循环启动第 4 轮推理"
           ],
           "status": "approved"
         },
         {
           "id": "gwt-send-2",
-          "title": "Steer running turn without cancelling",
+          "title": "运行中允许插话纠偏",
           "given": [
-            "Turn #4 is currently executing a tool"
+            "智能体正在执行工具调用"
           ],
-          "when": "SendMessage(text='Keep backoff under 2s')",
+          "when": "执行 发送消息(text='退避上限控制在 15 秒内')",
           "then": [
-            "UserMessageSubmitted emitted with steer=true",
-            "Injected before next model step"
+            "产生带 steer=true 标记的消息事件",
+            "在下一步推理前注入上下文，不中断当前工具"
           ],
           "status": "proposed"
         }
@@ -213,27 +211,21 @@
           "screenId": "workspace-main",
           "flowId": "composer.send",
           "role": "trigger",
-          "label": "Send Button"
-        },
-        {
-          "screenId": "mobile-companion",
-          "flowId": "mobile.send",
-          "role": "trigger",
-          "label": "Mobile Send"
+          "label": "发送按钮"
         }
       ],
       "terms": [
-        "Turn",
-        "Harness"
+        "执行轮次",
+        "智能体外壳"
       ]
     },
     {
       "id": "evt-message-submitted",
       "sliceId": "slice-prompt",
       "kind": "event",
-      "title": "UserMessageSubmitted",
-      "summary": "Human prompt committed to the session event log.",
-      "aggregate": "Conversation",
+      "title": "用户消息已提交",
+      "summary": "人类输入已写入会话事件流，作为触发智能体执行的事实源。",
+      "aggregate": "对话",
       "fields": [
         {
           "name": "messageId",
@@ -254,17 +246,17 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "Session",
-        "Turn"
+        "会话",
+        "执行轮次"
       ]
     },
     {
       "id": "auto-agent-loop",
       "sliceId": "slice-prompt",
       "kind": "automation",
-      "title": "AgentLoopRunner",
-      "summary": "Orchestrates LLM reasoning turns, emits tool calls, and respects approval gates.",
-      "aggregate": "Runtime",
+      "title": "智能体主循环",
+      "summary": "编排模型推理步骤、下发工具调用，并在高风险写入前暂停等待审批。",
+      "aggregate": "运行时",
       "fields": [
         {
           "name": "maxSteps",
@@ -280,32 +272,32 @@
       "gwt": [
         {
           "id": "gwt-loop-1",
-          "title": "Pause before mutating files",
+          "title": "文件改动前强制触发审批闸门",
           "given": [
-            "approvalPolicy is gate-writes"
+            "策略为 gate-writes"
           ],
-          "when": "Agent proposes file patch",
+          "when": "模型生成代码补丁",
           "then": [
-            "DiffPatchProposed emitted",
-            "Turn pauses in awaiting_approval"
+            "产生「变更补丁已提议」事件",
+            "执行轮次暂停并等待人工决策"
           ],
           "status": "approved"
         }
       ],
       "domBindings": [],
       "terms": [
-        "Turn",
-        "ApprovalGate",
-        "Harness"
+        "执行轮次",
+        "审批闸门",
+        "智能体外壳"
       ]
     },
     {
       "id": "evt-turn-streamed",
       "sliceId": "slice-prompt",
       "kind": "event",
-      "title": "AssistantTurnStreamed",
-      "summary": "Incremental assistant tokens, reasoning steps, and structured tool summaries.",
-      "aggregate": "Conversation",
+      "title": "回复内容已流式产出",
+      "summary": "记录增量文本、思考摘要与工具执行进度。",
+      "aggregate": "对话",
       "fields": [
         {
           "name": "turnId",
@@ -326,16 +318,16 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "Turn"
+        "执行轮次"
       ]
     },
     {
       "id": "rm-message-feed",
       "sliceId": "slice-prompt",
       "kind": "read_model",
-      "title": "MessageFeed",
-      "summary": "Center-column chronological stream of user prompts, tool traces, and responses.",
-      "aggregate": "Conversation",
+      "title": "对话记录视图",
+      "summary": "中间栏按时间顺序展示用户提问、工具卡片与助手回复。",
+      "aggregate": "对话",
       "fields": [
         {
           "name": "entries",
@@ -354,26 +346,20 @@
           "screenId": "workspace-main",
           "flowId": "chat.stream",
           "role": "view",
-          "label": "Conversation Stream"
-        },
-        {
-          "screenId": "mobile-companion",
-          "flowId": "mobile.feed",
-          "role": "view",
-          "label": "Mobile Activity Feed"
+          "label": "中间对话记录"
         }
       ],
       "terms": [
-        "Turn"
+        "执行轮次"
       ]
     },
     {
       "id": "evt-tool-requested",
       "sliceId": "slice-execution",
       "kind": "event",
-      "title": "ToolCallRequested",
-      "summary": "Agent requests sandboxed shell command or file mutation.",
-      "aggregate": "Execution",
+      "title": "工具调用已发起",
+      "summary": "模型请求执行沙箱命令、读取文件或生成代码补丁。",
+      "aggregate": "执行层",
       "fields": [
         {
           "name": "callId",
@@ -394,16 +380,16 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "ToolCall"
+        "工具调用"
       ]
     },
     {
       "id": "auto-sandbox-exec",
       "sliceId": "slice-execution",
       "kind": "automation",
-      "title": "SandboxExecutor",
-      "summary": "Runs commands inside PTY sandbox and streams stdout/stderr chunks.",
-      "aggregate": "Execution",
+      "title": "沙箱执行器",
+      "summary": "在隔离 PTY 沙箱内运行终端命令并实时推送标准输出。",
+      "aggregate": "执行层",
       "fields": [
         {
           "name": "timeoutMs",
@@ -419,17 +405,17 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "ToolCall",
-        "Harness"
+        "工具调用",
+        "智能体外壳"
       ]
     },
     {
       "id": "evt-terminal-chunk",
       "sliceId": "slice-execution",
       "kind": "event",
-      "title": "TerminalChunkEmitted",
-      "summary": "Structured PTY output frame with ANSI preservation and exit telemetry.",
-      "aggregate": "Execution",
+      "title": "终端输出已推送",
+      "summary": "带 ANSI 颜色与退出码信息的实时终端帧。",
+      "aggregate": "执行层",
       "fields": [
         {
           "name": "callId",
@@ -450,16 +436,16 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "ToolCall"
+        "工具调用"
       ]
     },
     {
       "id": "rm-terminal-stream",
       "sliceId": "slice-execution",
       "kind": "read_model",
-      "title": "TerminalStream",
-      "summary": "Right-workbench live terminal buffer synchronized to active tool calls.",
-      "aggregate": "Execution",
+      "title": "终端输出视图",
+      "summary": "右侧工作台实时终端缓冲区，与当前工具调用同步。",
+      "aggregate": "执行层",
       "fields": [
         {
           "name": "lines",
@@ -478,20 +464,20 @@
           "screenId": "workspace-main",
           "flowId": "workbench.terminal",
           "role": "view",
-          "label": "Terminal Pane"
+          "label": "右侧终端面板"
         }
       ],
       "terms": [
-        "ToolCall"
+        "工具调用"
       ]
     },
     {
       "id": "cmd-interrupt-turn",
       "sliceId": "slice-execution",
       "kind": "command",
-      "title": "InterruptTurn",
-      "summary": "Sends SIGINT to active sandbox process and cleanly halts the agent turn.",
-      "aggregate": "Execution",
+      "title": "中断执行",
+      "summary": "向沙箱进程发送 SIGINT 并安全终止当前推理轮次。",
+      "aggregate": "执行层",
       "fields": [
         {
           "name": "sessionId",
@@ -510,21 +496,21 @@
           "screenId": "workspace-main",
           "flowId": "terminal.interrupt",
           "role": "trigger",
-          "label": "Stop Process"
+          "label": "终止进程按钮"
         }
       ],
       "terms": [
-        "Turn",
-        "ToolCall"
+        "执行轮次",
+        "工具调用"
       ]
     },
     {
       "id": "evt-diff-proposed",
       "sliceId": "slice-approval",
       "kind": "event",
-      "title": "DiffPatchProposed",
-      "summary": "Agent produced a unified diff patch awaiting human review.",
-      "aggregate": "Workspace",
+      "title": "变更补丁已提议",
+      "summary": "智能体生成统一差异补丁，等待人类审阅与决策。",
+      "aggregate": "工作区",
       "fields": [
         {
           "name": "patchId",
@@ -545,17 +531,17 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "Patch",
-        "ApprovalGate"
+        "变更补丁",
+        "审批闸门"
       ]
     },
     {
       "id": "rm-diff-view",
       "sliceId": "slice-approval",
       "kind": "read_model",
-      "title": "DiffInspector",
-      "summary": "Hunk-level diff projection rendered in Desktop Workbench and Mobile Approval card.",
-      "aggregate": "Workspace",
+      "title": "差异检视视图",
+      "summary": "右侧栏代码变更块投影，清晰呈现增删行与待审状态。",
+      "aggregate": "工作区",
       "fields": [
         {
           "name": "files",
@@ -574,26 +560,20 @@
           "screenId": "workspace-main",
           "flowId": "workbench.diff",
           "role": "view",
-          "label": "Diff Inspector"
-        },
-        {
-          "screenId": "mobile-companion",
-          "flowId": "mobile.diff",
-          "role": "view",
-          "label": "Mobile Diff Card"
+          "label": "右侧差异面板"
         }
       ],
       "terms": [
-        "Patch"
+        "变更补丁"
       ]
     },
     {
       "id": "cmd-approve-diff",
       "sliceId": "slice-approval",
       "kind": "command",
-      "title": "ApproveDiff",
-      "summary": "Human signs off on staged patch, applying changes atomically to workspace.",
-      "aggregate": "Workspace",
+      "title": "批准变更",
+      "summary": "人类拍板通过当前补丁，将其原子化应用到会话分支。",
+      "aggregate": "工作区",
       "fields": [
         {
           "name": "patchId",
@@ -609,14 +589,14 @@
       "gwt": [
         {
           "id": "gwt-approve-1",
-          "title": "Apply patch and re-run test suite",
+          "title": "应用补丁并自动复测",
           "given": [
-            "Patch #p-204 is pending on src/runtime/retry.ts"
+            "补丁 #p-204 在 src/runtime/retry.ts 处于待审批态"
           ],
-          "when": "ApproveDiff(patchId='p-204', runVerification=true)",
+          "when": "执行 批准变更(patchId='p-204', runVerification=true)",
           "then": [
-            "PatchApplied emitted",
-            "SandboxExecutor triggers bun test"
+            "产生「补丁已应用」事件",
+            "沙箱执行器自动复跑单元测试"
           ],
           "status": "proposed"
         }
@@ -626,27 +606,21 @@
           "screenId": "workspace-main",
           "flowId": "diff.approve",
           "role": "trigger",
-          "label": "Approve & Apply"
-        },
-        {
-          "screenId": "mobile-companion",
-          "flowId": "mobile.approve",
-          "role": "trigger",
-          "label": "Mobile Approve"
+          "label": "批准并应用按钮"
         }
       ],
       "terms": [
-        "Patch",
-        "ApprovalGate"
+        "变更补丁",
+        "审批闸门"
       ]
     },
     {
       "id": "evt-patch-applied",
       "sliceId": "slice-approval",
       "kind": "event",
-      "title": "PatchApplied",
-      "summary": "Patch committed cleanly to the session worktree.",
-      "aggregate": "Workspace",
+      "title": "补丁已应用",
+      "summary": "代码补丁已干净落盘到当前工作树。",
+      "aggregate": "工作区",
       "fields": [
         {
           "name": "patchId",
@@ -662,16 +636,16 @@
       "gwt": [],
       "domBindings": [],
       "terms": [
-        "Patch"
+        "变更补丁"
       ]
     },
     {
       "id": "cmd-reject-diff",
       "sliceId": "slice-approval",
       "kind": "command",
-      "title": "RejectDiff",
-      "summary": "Rejects proposed patch with human rationale, feeding back into the next turn.",
-      "aggregate": "Workspace",
+      "title": "驳回变更",
+      "summary": "拒绝当前补丁并附上原因，将反馈回流至智能体下一轮修正。",
+      "aggregate": "工作区",
       "fields": [
         {
           "name": "patchId",
@@ -690,18 +664,12 @@
           "screenId": "workspace-main",
           "flowId": "diff.reject",
           "role": "trigger",
-          "label": "Reject Patch"
-        },
-        {
-          "screenId": "mobile-companion",
-          "flowId": "mobile.reject",
-          "role": "trigger",
-          "label": "Mobile Reject"
+          "label": "驳回按钮"
         }
       ],
       "terms": [
-        "Patch",
-        "ApprovalGate"
+        "变更补丁",
+        "审批闸门"
       ]
     }
   ],
@@ -808,7 +776,7 @@
       "from": "cmd-reject-diff",
       "to": "auto-agent-loop",
       "kind": "triggers",
-      "label": "feedback"
+      "label": "反馈"
     }
   ]
 }

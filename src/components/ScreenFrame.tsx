@@ -67,7 +67,7 @@ export const SCREEN_CHROME_HEIGHT: Record<FlowScreen["deviceChrome"], number> = 
   browser: 36,
 };
 
-export const SCREEN_HEADER_HEIGHT = 34;
+export const SCREEN_HEADER_HEIGHT = 38;
 
 export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   screen,
@@ -98,7 +98,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   const bp = BREAKPOINTS[screen.breakpoint];
   const chromeHeight = SCREEN_CHROME_HEIGHT[screen.deviceChrome];
 
-  // Keep srcDoc memoized only on screen.id, screen.html, and screen.shell so design-token changes hot-swap CSS without reloading!
   const initialTokensRef = useRef(tokens);
   const srcDoc = useMemo(
     () => buildScreenSrcDoc(screen, initialTokensRef.current),
@@ -106,14 +105,21 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
     [screen.id, screen.html, screen.shell],
   );
 
-  // Live-update Design System tokens inside iframe with zero reload & zero scroll loss
+  // 热更新设计系统样式，不重载 iframe、不丢失滚动位置
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win || screen.shell !== "shared") return;
     win.postMessage({ type: "flow:updateTokensCss", css: compileTokensCss(tokens) }, "*");
   }, [tokens, screen.shell]);
 
-  // Sync mode, xray, highlightedFlowIds, and tracked comment selectors to iframe (only when changed!)
+  // 断点切换后延迟重新测量 DOM 坐标，保证图钉与因果连线紧贴元素
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      iframeRef.current?.contentWindow?.postMessage({ type: "flow:measure" }, "*");
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [screen.breakpoint]);
+
   const trackedSelectors = useMemo(
     () => comments.map((c) => c.selector).filter((s): s is string => Boolean(s)),
     [comments],
@@ -153,7 +159,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
 
   const BpIcon = BP_ICON[screen.breakpoint];
   const pointerIntoIframe = iframeMode === "interact" || iframeMode === "comment";
-  const openComments = comments.filter((c) => c.status === "open");
 
   return (
     <div
@@ -162,6 +167,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
         left: screen.x,
         top: screen.y,
         width: bp.width,
+        isolation: "isolate",
+        zIndex: isSelected ? 10 : 2,
         transition: "width 280ms cubic-bezier(0.22, 1, 0.36, 1)",
       }}
       onPointerDown={(e) => {
@@ -170,7 +177,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
         onSelect();
       }}
     >
-      {/* Stitch-style clean minimal header above frame */}
+      {/* 顶部极简栏：名称 + 原地形态切换器（不铺多端副本，一键原地变形态） */}
       <div
         onPointerDown={(e) => {
           if (tool === "pan") return;
@@ -183,6 +190,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 10,
           paddingBottom: 8,
           cursor: tool === "pan" ? "grab" : "move",
         }}
@@ -197,60 +205,70 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             background: isSelected ? "var(--brand)" : "transparent",
             color: isSelected ? "var(--brand-fg)" : "var(--ink)",
             fontSize: 13,
-            fontWeight: 500,
+            fontWeight: 600,
             letterSpacing: "-0.01em",
             transition: "background 140ms ease, color 140ms ease",
           }}
         >
           <BpIcon size={14} />
           <span>{screen.title}</span>
-          <span
-            className="mono tabular"
-            style={{
-              fontSize: 11,
-              opacity: isSelected ? 0.85 : 0.55,
-              marginLeft: 2,
-            }}
-          >
+          <span className="mono tabular" style={{ fontSize: 11, opacity: isSelected ? 0.85 : 0.55, marginLeft: 2 }}>
             {bp.width}×{bp.height}
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          {isInteractive && (
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                color: "var(--brand)",
-                background: "var(--brand-soft)",
-                padding: "2px 8px",
-                borderRadius: 999,
-              }}
-            >
-              Live
-            </span>
-          )}
-          {openComments.length > 0 && (
-            <span
-              className="tabular"
-              style={{
-                fontSize: 11,
-                fontWeight: 600,
-                color: "var(--em-evt-ink)",
-                background: "var(--em-evt-bg)",
-                border: "1px solid var(--em-evt-border)",
-                padding: "2px 7px",
-                borderRadius: 999,
-              }}
-            >
-              {openComments.length}
-            </span>
-          )}
+        {/* 原地四端形态切换胶囊 */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 2,
+            padding: 2,
+            borderRadius: 999,
+            background: "var(--chrome-solid)",
+            border: "1px solid var(--chrome-border)",
+          }}
+        >
+          {BREAKPOINT_ORDER.map((bpId) => {
+            const Icon = BP_ICON[bpId];
+            const spec = BREAKPOINTS[bpId];
+            const active = screen.breakpoint === bpId;
+            return (
+              <button
+                key={bpId}
+                type="button"
+                title={`${spec.label} (${spec.width}×${spec.height})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChangeBreakpoint(bpId);
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
+                  height: 24,
+                  padding: active ? "0 8px" : "0 7px",
+                  borderRadius: 999,
+                  border: "none",
+                  cursor: "pointer",
+                  fontSize: 11,
+                  fontWeight: 500,
+                  background: active ? "var(--ink)" : "transparent",
+                  color: active ? "var(--chrome-solid)" : "var(--ink-muted)",
+                  transition: "background 120ms ease, color 120ms ease",
+                }}
+              >
+                <Icon size={13} />
+                {active && bp.width >= 520 && <span>{spec.label}</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Fixed-viewport Frame Body (scrollable vertically inside!) */}
+      {/* 固定视口边框（内部允许上下滚动，所有图钉/选框严格裁剪在内部绝不串味） */}
       <div
         style={{
           position: "relative",
@@ -263,10 +281,11 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           boxShadow: isSelected
             ? "0 0 0 4px color-mix(in oklch, var(--brand) 14%, transparent), var(--frame-shadow)"
             : "var(--frame-shadow)",
-          transition: "width 280ms cubic-bezier(0.22, 1, 0.36, 1), height 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease",
+          transition:
+            "width 280ms cubic-bezier(0.22, 1, 0.36, 1), height 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease",
         }}
       >
-        {/* Subtle Device Chrome */}
+        {/* 桌面端 / Web / 移动端外壳 */}
         {screen.deviceChrome === "desktop" && (
           <div
             style={{
@@ -359,8 +378,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           </div>
         )}
 
-        {/* Live HTML Iframe */}
-        <div style={{ position: "relative", width: bp.width, height: bp.height }}>
+        {/* 视口主体容器（严格 overflow: hidden，彻底杜绝图钉外溢串味） */}
+        <div style={{ position: "relative", width: bp.width, height: bp.height, overflow: "hidden" }}>
           <iframe
             ref={(el) => {
               iframeRef.current = el;
@@ -380,7 +399,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             }}
           />
 
-          {/* Transparent drag/select capture layer when not interacting or commenting */}
+          {/* 非交互态下覆盖透明层以便拖动画布或双击进入交互 */}
           {!pointerIntoIframe && (
             <div
               onPointerDown={(e) => {
@@ -401,7 +420,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             />
           )}
 
-          {/* Flow X-Ray micro-badges directly over bound DOM elements */}
+          {/* X-Ray 透视标签 */}
           {xray &&
             Object.entries(flowRects).map(([flowId, rect]) => {
               const binding = nodeNameByFlowId[flowId];
@@ -412,14 +431,13 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                   key={flowId}
                   style={{
                     position: "absolute",
-                    left: Math.max(4, Math.min(bp.width - 120, rect.x)),
+                    left: Math.max(4, Math.min(bp.width - 110, rect.x)),
                     top: Math.max(4, rect.y - 20),
                     pointerEvents: "none",
                     padding: "2px 6px",
                     borderRadius: 5,
                     fontSize: 10,
                     fontWeight: 600,
-                    letterSpacing: "0.01em",
                     background: isCmd ? "var(--em-cmd-accent)" : "var(--em-rm-accent)",
                     color: "#fff",
                     boxShadow: "0 2px 6px rgba(0,0,0,0.18)",
@@ -432,7 +450,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               );
             })}
 
-          {/* DOM Hover Surgical Highlight Overlay in Comment/Inspect mode */}
+          {/* 批注模式 DOM 悬停高亮框 */}
           {tool === "comment" && hoveredDom && hoveredDom.screenId === screen.id && hoveredDom.rect.visible && (
             <div
               style={{
@@ -469,25 +487,21 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                 }}
               >
                 <span>{hoveredDom.flowId ?? hoveredDom.tag}</span>
-                {hoveredDom.commandId && <span style={{ opacity: 0.85 }}>→ Cmd</span>}
-                {hoveredDom.viewId && <span style={{ opacity: 0.85 }}>← View</span>}
+                {hoveredDom.commandId && <span style={{ opacity: 0.85 }}>→ 命令</span>}
+                {hoveredDom.viewId && <span style={{ opacity: 0.85 }}>← 视图</span>}
               </div>
             </div>
           )}
 
-          {/* DOM-Anchored Numbered Comment Pins (stick accurately to scrolled DOM elements!) */}
+          {/* DOM 锚定编号图钉（仅当目标 DOM 在当前可见视口内才渲染，绝不串味） */}
           {comments.map((comment, idx) => {
             const selRect = comment.selector ? selectorRects[comment.selector] : undefined;
             const flowRect = comment.flowId ? flowRects[comment.flowId] : undefined;
             const rect = selRect ?? flowRect;
-            if (rect && !rect.visible) return null;
+            if (!rect || !rect.visible) return null;
 
-            const pinX = rect
-              ? Math.min(bp.width - 18, Math.max(18, rect.x + rect.width - 4))
-              : (comment.anchorX ?? 0.5) * bp.width;
-            const pinY = rect
-              ? Math.min(bp.height - 18, Math.max(18, rect.y + 4))
-              : (comment.anchorY ?? 0.5) * bp.height;
+            const pinX = Math.min(bp.width - 16, Math.max(16, rect.x + rect.width - 2));
+            const pinY = Math.min(bp.height - 16, Math.max(16, rect.y + 2));
 
             const isActive = activeCommentId === comment.id;
             const isResolved = comment.status === "resolved";
@@ -496,18 +510,19 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               <button
                 key={comment.id}
                 type="button"
-                aria-label={`Comment ${idx + 1}: ${comment.messages[0]?.body ?? ""}`}
+                aria-label={`批注 ${idx + 1}：${comment.messages[0]?.body ?? ""}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectComment(comment.id);
                 }}
+                className="tabular"
                 style={{
                   position: "absolute",
                   left: pinX,
                   top: pinY,
                   transform: "translate(-50%, -50%)",
-                  width: isActive ? 28 : 24,
-                  height: isActive ? 28 : 24,
+                  width: isActive ? 26 : 22,
+                  height: isActive ? 26 : 22,
                   borderRadius: "50% 50% 50% 4px",
                   border: "2px solid #fff",
                   background: isResolved
@@ -516,18 +531,17 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                       ? "var(--em-evt-accent)"
                       : "var(--brand)",
                   color: "#fff",
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: 700,
                   display: "grid",
                   placeItems: "center",
                   cursor: "pointer",
                   boxShadow: isActive
-                    ? "0 0 0 4px color-mix(in oklch, var(--brand) 28%, transparent), 0 4px 12px rgba(0,0,0,0.28)"
-                    : "0 3px 10px rgba(0,0,0,0.22)",
-                  zIndex: isActive ? 20 : 15,
-                  transition: "transform 140ms cubic-bezier(0.22, 1, 0.36, 1), width 140ms ease, height 140ms ease",
+                    ? "0 0 0 4px color-mix(in oklch, var(--brand) 28%, transparent), 0 4px 10px rgba(0,0,0,0.26)"
+                    : "0 2px 8px rgba(0,0,0,0.22)",
+                  zIndex: isActive ? 18 : 14,
+                  transition: "width 140ms ease, height 140ms ease",
                 }}
-                className="tabular"
               >
                 {idx + 1}
               </button>
@@ -536,7 +550,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
         </div>
       </div>
 
-      {/* Stitch-inspired Floating Node Tools right beside the selected frame */}
+      {/* 选中屏幕时浮现的极简操作条 */}
       {isSelected && (
         <div
           className="chrome-surface"
@@ -549,13 +563,13 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             display: "flex",
             flexDirection: "column",
             gap: 3,
-            zIndex: 30,
+            zIndex: 25,
           }}
         >
           <button
             type="button"
             className={`icon-btn ${isInteractive ? "is-brand" : ""}`}
-            title="Interact & scroll inside screen (Double-click / I)"
+            title="页面内交互与滚动（双击屏幕 / I）"
             onClick={onToggleInteract}
           >
             <MousePointerClick size={16} />
@@ -563,7 +577,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${tool === "comment" ? "is-brand" : ""}`}
-            title="Inspect DOM & pin comment (C)"
+            title="悬停元素并添加批注（C）"
             onClick={onToggleCommentMode}
           >
             <MessageSquarePlus size={16} />
@@ -571,7 +585,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${xray ? "is-brand" : ""}`}
-            title="Toggle Event Modeling X-Ray (X)"
+            title="透视 DOM ↔ 事件建模连线（X）"
             onClick={onToggleXRay}
           >
             <ScanEye size={16} />
@@ -579,7 +593,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className="icon-btn"
-            title="Zoom to fit screen (⇧2)"
+            title="聚焦此页面（⇧2）"
             onClick={onFocusScreen}
           >
             <Expand size={16} />
@@ -587,30 +601,11 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className="icon-btn"
-            title="Edit semantic HTML fragment"
+            title="编辑语义 HTML 片段"
             onClick={onOpenCodeEditor}
           >
             <Code2 size={16} />
           </button>
-
-          <div style={{ height: 1, background: "var(--chrome-border)", margin: "3px 4px" }} />
-
-          {BREAKPOINT_ORDER.map((bpId) => {
-            const Icon = BP_ICON[bpId];
-            const spec = BREAKPOINTS[bpId];
-            const active = screen.breakpoint === bpId;
-            return (
-              <button
-                key={bpId}
-                type="button"
-                className={`icon-btn ${active ? "is-active" : ""}`}
-                title={`${spec.label} (${spec.width}×${spec.height})`}
-                onClick={() => onChangeBreakpoint(bpId)}
-              >
-                <Icon size={15} />
-              </button>
-            );
-          })}
         </div>
       )}
     </div>

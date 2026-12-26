@@ -1,13 +1,13 @@
 [
   {
     "id": "term-harness",
-    "term": "Harness",
+    "term": "智能体外壳",
     "aliases": [
-      "Agent Runtime",
-      "Execution Shell"
+      "Harness",
+      "Agent Runtime"
     ],
-    "context": "Core Runtime",
-    "definition": "The deterministic control loop surrounding an LLM: manages sessions, sandboxed tools, event persistence, and human approval gates.",
+    "context": "核心运行时",
+    "definition": "包裹在大模型外侧的确定性控制框架：负责会话隔离、沙箱工具调度、事件持久化与人工审批闸门。",
     "linkedNodeIds": [
       "cmd-create-session",
       "cmd-send-message",
@@ -17,13 +17,13 @@
   },
   {
     "id": "term-session",
-    "term": "Session",
+    "term": "会话",
     "aliases": [
-      "Workspace Thread",
-      "Conversation"
+      "Session",
+      "工作线程"
     ],
-    "context": "Session Lifecycle",
-    "definition": "A durable, isolated working thread tied to a repository worktree, conversation history, and patch queue.",
+    "context": "会话生命周期",
+    "definition": "一条持久化、相互隔离的工作线程，绑定独立的 Git Worktree、对话历史与待审补丁队列。",
     "linkedNodeIds": [
       "cmd-create-session",
       "evt-session-created",
@@ -32,13 +32,13 @@
   },
   {
     "id": "term-turn",
-    "term": "Turn",
+    "term": "执行轮次",
     "aliases": [
-      "Agent Step",
-      "Execution Cycle"
+      "Turn",
+      "推理周期"
     ],
-    "context": "Conversation",
-    "definition": "One bounded reasoning-and-tool cycle initiated by a UserMessageSubmitted event until the assistant yields or hits an ApprovalGate.",
+    "context": "对话流",
+    "definition": "由「用户消息已提交」触发的一次有界推理与工具执行周期，直到智能体交付结果或命中审批闸门。",
     "linkedNodeIds": [
       "cmd-send-message",
       "evt-message-submitted",
@@ -49,12 +49,13 @@
   },
   {
     "id": "term-toolcall",
-    "term": "ToolCall",
+    "term": "工具调用",
     "aliases": [
-      "Sandbox Action"
+      "ToolCall",
+      "沙箱动作"
     ],
-    "context": "Execution",
-    "definition": "A structured invocation emitted by the model (shell command, file read, or patch proposal) executed by SandboxExecutor.",
+    "context": "执行层",
+    "definition": "模型发出的结构化动作请求（终端命令、文件读取或补丁提议），由沙箱执行器受控运行。",
     "linkedNodeIds": [
       "evt-tool-requested",
       "auto-sandbox-exec",
@@ -64,13 +65,13 @@
   },
   {
     "id": "term-patch",
-    "term": "Patch",
+    "term": "变更补丁",
     "aliases": [
-      "Diff",
-      "Change Set"
+      "Patch",
+      "Diff"
     ],
-    "context": "Workspace",
-    "definition": "An atomic unified diff proposed by an agent that remains staged until explicitly approved or rejected by a human decision-maker.",
+    "context": "工作区",
+    "definition": "智能体生成的原子化代码差异集合，在人类明确批准或驳回前始终处于暂存态。",
     "linkedNodeIds": [
       "evt-diff-proposed",
       "rm-diff-view",
@@ -81,12 +82,13 @@
   },
   {
     "id": "term-gate",
-    "term": "ApprovalGate",
+    "term": "审批闸门",
     "aliases": [
-      "Human Checkpoint"
+      "ApprovalGate",
+      "人工卡点"
     ],
-    "context": "Governance",
-    "definition": "A mandatory pause boundary where high-impact side effects wait for explicit human sign-off on desktop or mobile.",
+    "context": "治理边界",
+    "definition": "高影响副作用发生前的强制暂停点，将最终决策权交回给人类审阅。",
     "linkedNodeIds": [
       "auto-agent-loop",
       "evt-diff-proposed",

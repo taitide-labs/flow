@@ -16,10 +16,16 @@ interface CommentDrawerProps {
 }
 
 const CATEGORIES: { id: CommentCategory; label: string }[] = [
-  { id: "decision", label: "Decision" },
-  { id: "change", label: "Change" },
-  { id: "question", label: "Question" },
+  { id: "decision", label: "决策" },
+  { id: "change", label: "修改" },
+  { id: "question", label: "疑问" },
 ];
+
+const CATEGORY_LABEL: Record<CommentCategory, string> = {
+  decision: "决策",
+  change: "修改",
+  question: "疑问",
+};
 
 export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   comments,
@@ -73,16 +79,20 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
         zIndex: 62,
       }}
     >
-      {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 13.5, fontWeight: 600 }}>Decisions &amp; Comments</span>
+          <span style={{ fontSize: 13.5, fontWeight: 600 }}>决策与批注</span>
           <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 999 }}>
-            {(["open", "all"] as const).map((tab) => (
+            {(
+              [
+                { id: "open", label: "待处理" },
+                { id: "all", label: "全部" },
+              ] as const
+            ).map((tab) => (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilter(tab)}
+                onClick={() => setFilter(tab.id)}
                 style={{
                   border: "none",
                   borderRadius: 999,
@@ -90,22 +100,20 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                   fontSize: 11,
                   fontWeight: 500,
                   cursor: "pointer",
-                  textTransform: "capitalize",
-                  background: filter === tab ? "var(--chrome-solid)" : "transparent",
-                  color: filter === tab ? "var(--ink)" : "var(--ink-muted)",
+                  background: filter === tab.id ? "var(--chrome-solid)" : "transparent",
+                  color: filter === tab.id ? "var(--ink)" : "var(--ink-muted)",
                 }}
               >
-                {tab}
+                {tab.label}
               </button>
             ))}
           </div>
         </div>
-        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="Close">
+        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="关闭">
           <X size={15} />
         </button>
       </div>
 
-      {/* New DOM / Event Node Draft Composer */}
       {draftAnchor && (
         <form
           onSubmit={submitDraft}
@@ -123,7 +131,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             <span className="mono" style={{ fontSize: 11, color: "var(--brand)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 5 }}>
               <Crosshair size={12} />
               {"eventNodeId" in draftAnchor
-                ? `node:${draftAnchor.title}`
+                ? `节点:${draftAnchor.title}`
                 : `${draftAnchor.screenId}#${draftAnchor.flowId ?? draftAnchor.tag}`}
             </span>
             <button type="button" className="icon-btn" style={{ width: 22, height: 22 }} onClick={onCancelDraft}>
@@ -159,7 +167,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submitDraft(e);
             }}
-            placeholder="Write a product decision or change request for your agent..."
+            placeholder="写下你的决策或修改意见，自动同步给外部 Agent..."
             rows={3}
             autoFocus
             style={{
@@ -175,28 +183,27 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           />
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>Synced to .flow/comments.json</span>
+            <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>.flow/comments.json</span>
             <button type="submit" className="pill-btn is-primary" style={{ height: 28, padding: "0 11px", fontSize: 12 }}>
-              <Send size={12} /> Pin
+              <Send size={12} /> 钉住
             </button>
           </div>
         </form>
       )}
 
-      {/* Comment Thread Cards */}
       {visibleComments.length === 0 ? (
         <div style={{ padding: "24px 12px", textAlign: "center", fontSize: 12.5, color: "var(--ink-muted)" }}>
-          No open comments. Press <span className="kbd">C</span> and click any DOM element to pin a decision.
+          暂无待处理批注。按 <span className="kbd">C</span> 点击任意页面元素即可添加。
         </div>
       ) : (
         visibleComments.map((comment) => {
           const isActive = activeCommentId === comment.id;
           const anchorLabel =
             comment.targetType === "dom"
-              ? `${comment.screenId} · #${comment.flowId ?? comment.elementTag}`
+              ? `${comment.elementText || comment.flowId || comment.elementTag}`
               : comment.targetType === "event_node"
-                ? `event · ${comment.eventNodeId}`
-                : `screen · ${comment.screenId}`;
+                ? `事件节点 · ${comment.eventNodeId}`
+                : `页面 · ${comment.screenId}`;
 
           return (
             <div
@@ -215,7 +222,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--ink-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {anchorLabel}
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -223,8 +230,6 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                     style={{
                       fontSize: 10,
                       fontWeight: 600,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.04em",
                       padding: "2px 6px",
                       borderRadius: 999,
                       background:
@@ -241,13 +246,13 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                             : "var(--brand)",
                     }}
                   >
-                    {comment.status === "resolved" ? "Resolved" : comment.category}
+                    {comment.status === "resolved" ? "已解决" : CATEGORY_LABEL[comment.category]}
                   </span>
                   <button
                     type="button"
                     className="icon-btn"
                     style={{ width: 24, height: 24 }}
-                    title={comment.status === "open" ? "Resolve" : "Reopen"}
+                    title={comment.status === "open" ? "标记已解决" : "重新打开"}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleResolve(comment.id);
@@ -259,7 +264,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                     type="button"
                     className="icon-btn"
                     style={{ width: 24, height: 24, color: "var(--danger)" }}
-                    title="Delete"
+                    title="删除"
                     onClick={(e) => {
                       e.stopPropagation();
                       onDeleteComment(comment.id);
@@ -283,7 +288,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                         </span>
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: "var(--ink-secondary)" }}>{m.body}</p>
+                    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--ink-secondary)" }}>{m.body}</p>
                   </div>
                 ))}
               </div>
@@ -297,7 +302,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                   <input
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Reply..."
+                    placeholder="补充回复..."
                     style={{
                       flex: 1,
                       border: "1px solid var(--chrome-border)",
@@ -308,7 +313,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                     }}
                   />
                   <button type="submit" className="pill-btn is-primary" style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}>
-                    Reply
+                    发送
                   </button>
                 </form>
               )}

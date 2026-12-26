@@ -7,6 +7,7 @@ import {
   Moon,
   MousePointer2,
   MousePointerClick,
+  Palette,
   Plus,
   Redo2,
   ScanEye,
@@ -68,7 +69,7 @@ export function App() {
   const [xray, setXray] = useState(false);
   const [layer, setLayer] = useState<CanvasLayer>("all");
 
-  const [viewport, setViewport] = useState<Viewport>({ x: 48, y: 74, zoom: 0.56 });
+  const [viewport, setViewport] = useState<Viewport>({ x: 80, y: 74, zoom: 0.62 });
   const hasFittedInitialRef = useRef(false);
 
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
@@ -81,6 +82,7 @@ export function App() {
   const [selectorRectsByScreen, setSelectorRectsByScreen] = useState<Record<string, Record<string, IframeDomRect>>>({});
 
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [designOpen, setDesignOpen] = useState(false);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [draftCommentAnchor, setDraftCommentAnchor] = useState<
     HoveredDomInfo | { eventNodeId: string; title: string } | null
@@ -106,15 +108,27 @@ export function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), undoAction ? 4500 : 2400);
   }, []);
 
-  // Sync theme attribute on document root
+  const applyCursorZoom = useCallback((cursorX: number, cursorY: number, deltaY: number) => {
+    setViewport((prev) => {
+      const clampedDelta = Math.max(-120, Math.min(120, deltaY));
+      const factor = Math.exp(-clampedDelta * 0.0085);
+      const nextZoom = Math.min(2.2, Math.max(0.18, prev.zoom * factor));
+      const ratio = nextZoom / prev.zoom;
+      return {
+        zoom: nextZoom,
+        x: cursorX - (cursorX - prev.x) * ratio,
+        y: cursorY - (cursorY - prev.y) * ratio,
+      };
+    });
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  // Subtle notice when external AI agent writes directly to .flow/
   useEffect(() => {
     if (lastSyncSource === "fs") {
-      showToast("Synced external edit from .flow/");
+      showToast("已同步外部 Agent 对 .flow/ 的修改");
     }
   }, [lastSyncSource, workspace?.project.updatedAt, showToast]);
 
@@ -127,7 +141,6 @@ export function App() {
     [workspace],
   );
 
-  // Build quick lookup from flowId -> EventNode for X-Ray badges and hover wiring
   const nodeNameByFlowIdByScreen = useMemo(() => {
     const map: Record<string, Record<string, { title: string; kind: string; nodeId: string }>> = {};
     if (!workspace) return map;
@@ -140,8 +153,7 @@ export function App() {
     return map;
   }, [workspace]);
 
-  // Fit-to-bounds helper
-  const zoomToBounds = useCallback((minX: number, minY: number, maxX: number, maxY: number, pad = 80) => {
+  const zoomToBounds = useCallback((minX: number, minY: number, maxX: number, maxY: number, pad = 76) => {
     const el = canvasRef.current;
     const vw = el ? el.clientWidth : window.innerWidth;
     const vh = el ? el.clientHeight : window.innerHeight;
@@ -168,11 +180,6 @@ export function App() {
         maxX = Math.max(maxX, s.x + bp.width);
         maxY = Math.max(maxY, s.y + bp.height + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[s.deviceChrome]);
       }
-      const ds = workspace.project.designSystemPosition;
-      minX = Math.min(minX, ds.x);
-      minY = Math.min(minY, ds.y);
-      maxX = Math.max(maxX, ds.x + 340);
-      maxY = Math.max(maxY, ds.y + 460);
     }
 
     if (layer !== "screens") {
@@ -183,11 +190,10 @@ export function App() {
     }
 
     if (Number.isFinite(minX)) {
-      zoomToBounds(minX, minY, maxX, maxY, 84);
+      zoomToBounds(minX, minY, maxX, maxY, 76);
     }
   }, [workspace, boardLayout, layer, zoomToBounds]);
 
-  // Auto-frame the workspace nicely on initial load
   useEffect(() => {
     if (workspace && boardLayout && !hasFittedInitialRef.current) {
       hasFittedInitialRef.current = true;
@@ -206,7 +212,6 @@ export function App() {
     [workspace, zoomToBounds],
   );
 
-  // Trigger a live causal pulse animation across the Event Model
   const pulseCausalFlow = useCallback(
     (seedNodeId: string) => {
       if (!workspace) return;
@@ -236,7 +241,7 @@ export function App() {
     return map;
   }, [workspace?.comments]);
 
-  // Listen for iframe bridge messages (DOM hover, DOM comment pick, live rects, live trigger)
+  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、交互触发、以及转发来的双指缩放！）
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
@@ -259,17 +264,28 @@ export function App() {
         const picked = msg.info as HoveredDomInfo;
         setDraftCommentAnchor(picked);
         setCommentsOpen(true);
+        setDesignOpen(false);
         setSelectedEventNodeId(null);
         setActiveCommentId(null);
       } else if (msg.type === "flow:trigger" && typeof msg.commandId === "string") {
         pulseCausalFlow(msg.commandId);
+      } else if (msg.type === "flow:wheelZoom" && typeof msg.screenId === "string") {
+        const iframe = iframeMapRef.current[msg.screenId];
+        const canvasEl = canvasRef.current;
+        if (!iframe || !canvasEl) return;
+        const iframeRect = iframe.getBoundingClientRect();
+        const canvasRect = canvasEl.getBoundingClientRect();
+        const scaleX = iframe.clientWidth > 0 ? iframeRect.width / iframe.clientWidth : 1;
+        const scaleY = iframe.clientHeight > 0 ? iframeRect.height / iframe.clientHeight : 1;
+        const cursorX = iframeRect.left - canvasRect.left + (Number(msg.clientX) || 0) * scaleX;
+        const cursorY = iframeRect.top - canvasRect.top + (Number(msg.clientY) || 0) * scaleY;
+        applyCursorZoom(cursorX, cursorY, Number(msg.deltaY) || 0);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [pulseCausalFlow]);
+  }, [pulseCausalFlow, applyCursorZoom]);
 
-  // Compute active causal subgraph for progressive disclosure highlighting
   const activeSubgraph = useMemo(() => {
     if (!workspace) return null;
     const seeds: string[] = [];
@@ -300,7 +316,6 @@ export function App() {
     return collectCausalSubgraph(workspace.model, seeds);
   }, [workspace, pulsingNodeIds, hoveredDom, hoveredEventNodeId, selectedEventNodeId, nodeNameByFlowIdByScreen]);
 
-  // Highlighted flowIds per screen for bidirectional DOM glowing
   const highlightedFlowIdsByScreen = useMemo(() => {
     const out: Record<string, string[]> = {};
     if (!workspace || !activeSubgraph) return out;
@@ -314,45 +329,71 @@ export function App() {
     return out;
   }, [workspace, activeSubgraph]);
 
-  // Wheel pan & cursor-anchored zoom (Figma/Stitch trackpad physics)
+  const isCanvasReady = Boolean(workspace && boardLayout);
+
+  // 双指缩放 & 触控板平移（任何模式下双指缩放始终可用，绝不会被选中或交互态拦截！）
   useEffect(() => {
     const el = canvasRef.current;
-    if (!el) return;
+    if (!el || !isCanvasReady) return;
 
     const onWheel = (e: WheelEvent) => {
-      // Allow native vertical scroll inside iframe when user is in interact mode over a screen
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        applyCursorZoom(e.clientX - rect.left, e.clientY - rect.top, e.deltaY);
+        return;
+      }
+
+      // 仅非缩放滚轮在页面交互模式下放行给内部滚动
       if (tool === "interact" || interactiveScreenId) {
         return;
       }
+
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) {
-        const rect = el.getBoundingClientRect();
-        const cursorX = e.clientX - rect.left;
-        const cursorY = e.clientY - rect.top;
-        setViewport((prev) => {
-          const factor = Math.exp(-e.deltaY * 0.008);
-          const nextZoom = Math.min(2.2, Math.max(0.18, prev.zoom * factor));
-          const ratio = nextZoom / prev.zoom;
-          return {
-            zoom: nextZoom,
-            x: cursorX - (cursorX - prev.x) * ratio,
-            y: cursorY - (cursorY - prev.y) * ratio,
-          };
-        });
-      } else {
-        setViewport((prev) => ({
-          ...prev,
-          x: prev.x - e.deltaX,
-          y: prev.y - e.deltaY,
-        }));
-      }
+      setViewport((prev) => ({
+        ...prev,
+        x: prev.x - e.deltaX,
+        y: prev.y - e.deltaY,
+      }));
+    };
+
+    let lastGestureScale = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      lastGestureScale = 1;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const ge = e as unknown as { scale?: number; clientX?: number; clientY?: number };
+      const scale = ge.scale ?? 1;
+      const ratio = scale / (lastGestureScale || 1);
+      lastGestureScale = scale;
+      if (Math.abs(ratio - 1) < 0.001) return;
+      const rect = el.getBoundingClientRect();
+      const cursorX = (ge.clientX ?? rect.width / 2) - rect.left;
+      const cursorY = (ge.clientY ?? rect.height / 2) - rect.top;
+      setViewport((prev) => {
+        const nextZoom = Math.min(2.2, Math.max(0.18, prev.zoom * ratio));
+        const actualRatio = nextZoom / prev.zoom;
+        return {
+          zoom: nextZoom,
+          x: cursorX - (cursorX - prev.x) * actualRatio,
+          y: cursorY - (cursorY - prev.y) * actualRatio,
+        };
+      });
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [tool, interactiveScreenId]);
+    el.addEventListener("gesturestart", onGestureStart, { passive: false });
+    el.addEventListener("gesturechange", onGestureChange, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [isCanvasReady, tool, interactiveScreenId, applyCursorZoom]);
 
-  // Global keyboard shortcuts (Figma/Stitch muscle memory)
+  // 全局快捷键
   useEffect(() => {
     const isTyping = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
@@ -381,6 +422,7 @@ export function App() {
         setSelectedEventNodeId(null);
         setInteractiveScreenId(null);
         setDraftCommentAnchor(null);
+        setDesignOpen(false);
         if (tool !== "select") setTool("select");
         return;
       }
@@ -407,15 +449,12 @@ export function App() {
       } else if (key === "x") {
         setXray((v) => !v);
       } else if (e.shiftKey && e.key === "!") {
-        // Shift+1 -> Fit All
         e.preventDefault();
         zoomToFitAll();
       } else if (e.shiftKey && e.key === "@") {
-        // Shift+2 -> Fit Selection
         e.preventDefault();
         if (selectedScreenId) zoomToScreen(selectedScreenId);
       } else if (e.shiftKey && e.key === ")") {
-        // Shift+0 -> 100%
         e.preventDefault();
         setViewport((v) => ({ ...v, zoom: 1 }));
       } else if (e.key === "=" || e.key === "+") {
@@ -437,7 +476,6 @@ export function App() {
     };
   }, [tool, undo, redo, zoomToFitAll, zoomToScreen, selectedScreenId]);
 
-  // Canvas background drag-to-pan
   const startCanvasPan = (e: React.PointerEvent) => {
     const startX = e.clientX;
     const startY = e.clientY;
@@ -454,7 +492,6 @@ export function App() {
     window.addEventListener("pointerup", onUp);
   };
 
-  // Dragging canvas objects (screens, design system card, event board) with subtle 10px magnetic grid snap
   const startEntityDrag = (
     e: React.PointerEvent,
     origX: number,
@@ -504,27 +541,27 @@ export function App() {
     const id = `screen-${Date.now().toString(36)}`;
     const newScreen: FlowScreen = {
       id,
-      title: `Screen ${idx}`,
-      route: `/screen-${idx}`,
+      title: `子页面 ${idx}`,
+      route: `/page-${idx}`,
       file: `screens/${id}.html`,
       breakpoint: "desktop",
-      deviceChrome: "browser",
+      deviceChrome: "desktop",
       shell: "shared",
       x: maxRight + 80,
       y: 80,
       html: `<div style="padding:36px;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
-  <span class="fl-badge fl-badge-accent">New Surface</span>
-  <h1 style="margin:0;font-size:24px;letter-spacing:-0.02em;">Untitled Screen</h1>
-  <p style="margin:0;color:var(--fl-muted);">Edit <code>.flow/screens/${id}.html</code> with your agent or click the code icon to author semantic HTML.</p>
+  <span class="fl-badge fl-badge-accent">新建页面</span>
+  <h1 style="margin:0;font-size:24px;letter-spacing:-0.02em;">未命名页面</h1>
+  <p style="margin:0;color:var(--fl-muted);">让外部 Agent 直接编辑 <code>.flow/screens/${id}.html</code>，或点击右侧代码图标编写语义 HTML。</p>
   <div style="display:flex;gap:8px;">
-    <button class="fl-btn fl-btn-primary" data-flow-id="${id}.primary">Primary Action</button>
-    <button class="fl-btn">Secondary</button>
+    <button class="fl-btn fl-btn-primary" data-flow-id="${id}.primary">主操作</button>
+    <button class="fl-btn">次操作</button>
   </div>
 </div>`,
     };
     updateWorkspace((prev) => ({ ...prev, screens: [...prev.screens, newScreen] }));
     setSelectedScreenId(id);
-    showToast(`Added ${newScreen.title}`);
+    showToast(`已新建「${newScreen.title}」`);
   };
 
   const handleAddEventNode = (sliceId: string, kind: EventNodeKind) => {
@@ -533,8 +570,8 @@ export function App() {
       id,
       sliceId,
       kind,
-      title: kind === "command" ? "NewCommand" : kind === "event" ? "NewEventOccurred" : kind === "read_model" ? "NewProjection" : "NewAutomation",
-      summary: "Define domain intent, schema fields, and Given/When/Then criteria.",
+      title: kind === "command" ? "新命令" : kind === "event" ? "新领域事件" : kind === "read_model" ? "新视图投影" : "新自动化",
+      summary: "补充业务意图、数据结构与 Given / When / Then 验收条件。",
       fields: [{ name: "id", type: "uuid", required: true }],
       gwt: [],
       domBindings: [],
@@ -546,6 +583,7 @@ export function App() {
     }));
     setSelectedEventNodeId(id);
     setCommentsOpen(false);
+    setDesignOpen(false);
   };
 
   const handleCreateComment = (category: CommentCategory, body: string) => {
@@ -560,7 +598,7 @@ export function App() {
             eventNodeId: draftCommentAnchor.eventNodeId,
             category,
             status: "open",
-            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "You", body, createdAt: now }],
+            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
             createdAt: now,
             updatedAt: now,
           }
@@ -574,7 +612,7 @@ export function App() {
             elementText: draftCommentAnchor.text,
             category,
             status: "open",
-            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "You", body, createdAt: now }],
+            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
             createdAt: now,
             updatedAt: now,
           };
@@ -583,7 +621,7 @@ export function App() {
     setDraftCommentAnchor(null);
     setActiveCommentId(id);
     setTool("select");
-    showToast("Pinned decision to .flow/comments.json");
+    showToast("已钉住批注并写入 .flow/comments.json");
   };
 
   const focusDomBinding = (screenId: string, flowId: string) => {
@@ -596,6 +634,7 @@ export function App() {
   const focusComment = (comment: FlowComment) => {
     setActiveCommentId(comment.id);
     setCommentsOpen(true);
+    setDesignOpen(false);
     setSelectedEventNodeId(null);
     if (comment.screenId) {
       setSelectedScreenId(comment.screenId);
@@ -624,7 +663,7 @@ export function App() {
           fontSize: 13,
         }}
       >
-        Loading workspace...
+        正在加载工作区...
       </div>
     );
   }
@@ -668,7 +707,7 @@ export function App() {
         cursor: effectiveTool === "pan" ? "grab" : effectiveTool === "comment" ? "crosshair" : "default",
       }}
     >
-      {/* Infinite Canvas World Transform Layer */}
+      {/* 无限画布世界层（极简主屏：仅呈现单一形态主界面 + 下方事件建模，不堆砌次要面板） */}
       <div
         style={{
           position: "absolute",
@@ -678,7 +717,6 @@ export function App() {
           transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
         }}
       >
-        {/* Live HTML Responsive Screens */}
         {layer !== "model" &&
           workspace.screens.map((screen) => (
             <ScreenFrame
@@ -739,35 +777,6 @@ export function App() {
             />
           ))}
 
-        {/* Stitch-Style Shared Design System Card directly on Canvas */}
-        {layer !== "model" && (
-          <DesignSystemCard
-            tokens={workspace.tokens}
-            x={workspace.project.designSystemPosition.x}
-            y={workspace.project.designSystemPosition.y}
-            onDragStart={(e) =>
-              startEntityDrag(
-                e,
-                workspace.project.designSystemPosition.x,
-                workspace.project.designSystemPosition.y,
-                (nx, ny, isFinal) => {
-                  updateWorkspace(
-                    (prev) => ({
-                      ...prev,
-                      project: { ...prev.project, designSystemPosition: { x: nx, y: ny } },
-                    }),
-                    { recordHistory: isFinal },
-                  );
-                },
-              )
-            }
-            onUpdateTokens={(nextTokens: DesignTokens) => {
-              updateWorkspace((prev) => ({ ...prev, tokens: nextTokens }));
-            }}
-          />
-        )}
-
-        {/* Standard Event Modeling Timeline Board */}
         {layer !== "screens" && (
           <EventModelBoard
             model={workspace.model}
@@ -788,13 +797,13 @@ export function App() {
             onSelectNode={(nodeId) => {
               setSelectedEventNodeId((cur) => (cur === nodeId ? null : nodeId));
               setCommentsOpen(false);
+              setDesignOpen(false);
             }}
             onHoverNode={setHoveredEventNodeId}
             onAddNode={handleAddEventNode}
           />
         )}
 
-        {/* Cross-Layer Live DOM <-> Event Modeling Causal SVG Wires */}
         {layer !== "screens" && (
           <CausalWires
             model={workspace.model}
@@ -809,9 +818,9 @@ export function App() {
         )}
       </div>
 
-      {/* === FLOATING STUDIO CHROME (Stitch-inspired calm restraint) === */}
+      {/* === 极简悬浮界面层 === */}
 
-      {/* Top-Left: Project Identity + Live .flow/ Sync Dot */}
+      {/* 左上：项目名 + 实时同步灯 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -838,7 +847,6 @@ export function App() {
             placeItems: "center",
             fontSize: 12,
             fontWeight: 700,
-            letterSpacing: "-0.03em",
           }}
         >
           F
@@ -848,7 +856,7 @@ export function App() {
           onChange={(e) =>
             updateWorkspace((prev) => ({ ...prev, project: { ...prev.project, name: e.target.value } }))
           }
-          aria-label="Project title"
+          aria-label="项目名称"
           style={{
             border: "none",
             background: "transparent",
@@ -856,17 +864,17 @@ export function App() {
             fontWeight: 600,
             letterSpacing: "-0.015em",
             color: "var(--ink)",
-            width: Math.max(96, workspace.project.name.length * 8.5),
+            width: Math.max(96, workspace.project.name.length * 9),
             maxWidth: 220,
           }}
         />
         <span
           title={
             syncStatus === "synced"
-              ? "Live synced with .flow/"
+              ? "已与 .flow/ 实时同步"
               : syncStatus === "saving"
-                ? "Writing to .flow/..."
-                : "Reconnecting to local sync server..."
+                ? "正在写入 .flow/..."
+                : "正在重连本地同步服务..."
           }
           style={{
             width: 7,
@@ -882,7 +890,7 @@ export function App() {
         />
       </div>
 
-      {/* Top-Center: Progressive Canvas Layer Switcher */}
+      {/* 顶中：渐进式视图聚焦切换 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -900,9 +908,9 @@ export function App() {
       >
         {(
           [
-            { id: "all", label: "All" },
-            { id: "screens", label: "Screens" },
-            { id: "model", label: "Event Model" },
+            { id: "all", label: "全部" },
+            { id: "screens", label: "界面" },
+            { id: "model", label: "事件流" },
           ] as { id: CanvasLayer; label: string }[]
         ).map((tab) => (
           <button
@@ -917,7 +925,7 @@ export function App() {
         ))}
       </div>
 
-      {/* Top-Right: Search (⌘K), Ubiquitous Language, Decisions/Comments, Agent Sync */}
+      {/* 右上：按需展开的边缘能力（⌘K、设计系统、统一语言、批注、Agent 同步） */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -934,15 +942,27 @@ export function App() {
           <button
             type="button"
             className="icon-btn"
-            title="Command Palette (⌘K)"
+            title="全局搜索与命令（⌘K）"
             onClick={() => setPaletteOpen(true)}
           >
             <Search size={16} />
           </button>
           <button
             type="button"
+            className={`icon-btn ${designOpen ? "is-active" : ""}`}
+            title="统一设计系统"
+            onClick={() => {
+              setDesignOpen((v) => !v);
+              setCommentsOpen(false);
+              setSelectedEventNodeId(null);
+            }}
+          >
+            <Palette size={16} />
+          </button>
+          <button
+            type="button"
             className={`icon-btn ${glossaryOpen ? "is-active" : ""}`}
-            title="Ubiquitous Language"
+            title="统一语言（领域词典）"
             onClick={() => {
               setGlossarySearch(null);
               setGlossaryOpen((v) => !v);
@@ -953,9 +973,10 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${commentsOpen ? "is-active" : ""}`}
-            title="Decisions & Comments"
+            title="决策与批注"
             onClick={() => {
               setCommentsOpen((v) => !v);
+              setDesignOpen(false);
               setSelectedEventNodeId(null);
             }}
           >
@@ -992,11 +1013,11 @@ export function App() {
           onClick={() => setAgentModalOpen(true)}
         >
           <Terminal size={14} />
-          <span>Agent Sync</span>
+          <span>Agent 同步</span>
         </button>
       </div>
 
-      {/* Right-Edge Stitch-Style Vertical Tool Pill */}
+      {/* 右侧垂直纯图标工具条 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -1016,7 +1037,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "select" ? "is-active" : ""}`}
-          title="Select (V)"
+          title="选择（V）"
           onClick={() => {
             setTool("select");
             setInteractiveScreenId(null);
@@ -1027,7 +1048,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "pan" ? "is-active" : ""}`}
-          title="Pan (H / Space)"
+          title="抓手平移（H / 按住空格）"
           onClick={() => {
             setTool("pan");
             setInteractiveScreenId(null);
@@ -1038,7 +1059,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "interact" ? "is-brand" : ""}`}
-          title="Interact & Scroll Prototype (I)"
+          title="页面交互与滚动（I）"
           onClick={() => setTool("interact")}
         >
           <MousePointerClick size={16} />
@@ -1046,7 +1067,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "comment" ? "is-brand" : ""}`}
-          title="Inspect DOM & Pin Comment (C)"
+          title="悬停元素并批注（C）"
           onClick={() => {
             setInteractiveScreenId(null);
             setTool((cur) => (cur === "comment" ? "select" : "comment"));
@@ -1060,17 +1081,17 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${xray ? "is-brand" : ""}`}
-          title="Flow X-Ray: DOM ↔ Event Model Wires (X)"
+          title="透视 DOM ↔ 事件建模连线（X）"
           onClick={() => setXray((v) => !v)}
         >
           <ScanEye size={16} />
         </button>
-        <button type="button" className="icon-btn" title="Add Responsive Screen" onClick={handleAddScreen}>
+        <button type="button" className="icon-btn" title="新增子页面" onClick={handleAddScreen}>
           <Plus size={16} />
         </button>
       </div>
 
-      {/* Bottom-Right Stitch-Style Cluster: Undo/Redo · Zoom Menu · Theme */}
+      {/* 右下：撤销重做 · 缩放菜单 · 画布明暗 */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -1089,7 +1110,7 @@ export function App() {
             className="icon-btn"
             style={{ width: 30, height: 30, opacity: canUndo ? 1 : 0.35 }}
             disabled={!canUndo}
-            title="Undo (⌘Z)"
+            title="撤销（⌘Z）"
             onClick={undo}
           >
             <Undo2 size={15} />
@@ -1099,7 +1120,7 @@ export function App() {
             className="icon-btn"
             style={{ width: 30, height: 30, opacity: canRedo ? 1 : 0.35 }}
             disabled={!canRedo}
-            title="Redo (⌘⇧Z)"
+            title="重做（⌘⇧Z）"
             onClick={redo}
           >
             <Redo2 size={15} />
@@ -1123,7 +1144,7 @@ export function App() {
                 position: "absolute",
                 right: 0,
                 bottom: 44,
-                width: 196,
+                width: 192,
                 padding: 5,
                 display: "flex",
                 flexDirection: "column",
@@ -1131,12 +1152,12 @@ export function App() {
               }}
             >
               {[
-                { label: "Zoom in", kbd: "+", action: () => setViewport((v) => ({ ...v, zoom: Math.min(2.2, v.zoom * 1.2) })) },
-                { label: "Zoom out", kbd: "-", action: () => setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.2) })) },
-                { label: "Zoom to 100%", kbd: "⇧0", action: () => setViewport((v) => ({ ...v, zoom: 1 })) },
-                { label: "Zoom to Fit", kbd: "⇧1", action: zoomToFitAll },
+                { label: "放大", kbd: "+", action: () => setViewport((v) => ({ ...v, zoom: Math.min(2.2, v.zoom * 1.2) })) },
+                { label: "缩小", kbd: "-", action: () => setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.2) })) },
+                { label: "缩放至 100%", kbd: "⇧0", action: () => setViewport((v) => ({ ...v, zoom: 1 })) },
+                { label: "适配全览", kbd: "⇧1", action: zoomToFitAll },
                 {
-                  label: "Zoom to Selection",
+                  label: "聚焦选中页面",
                   kbd: "⇧2",
                   action: () => {
                     if (selectedScreenId) zoomToScreen(selectedScreenId);
@@ -1177,14 +1198,24 @@ export function App() {
           type="button"
           className="chrome-pill icon-btn"
           style={{ width: 36, height: 36 }}
-          title="Toggle Canvas Theme"
+          title="切换画布浅色 / 深色"
           onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         >
           {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
         </button>
       </div>
 
-      {/* === PROGRESSIVE-DISCLOSURE INSPECTORS & MODALS === */}
+      {/* === 渐进式按需面板（默认全部隐藏，不干扰主屏） === */}
+
+      {designOpen && (
+        <DesignSystemCard
+          tokens={workspace.tokens}
+          onClose={() => setDesignOpen(false)}
+          onUpdateTokens={(nextTokens: DesignTokens) => {
+            updateWorkspace((prev) => ({ ...prev, tokens: nextTokens }));
+          }}
+        />
+      )}
 
       {selectedEventNode && (
         <EventNodeInspector
@@ -1210,7 +1241,7 @@ export function App() {
               },
             }));
             setSelectedEventNodeId(null);
-            if (removed) showToast(`Removed ${removed.title}`, undo);
+            if (removed) showToast(`已删除「${removed.title}」`, undo);
           }}
           onFocusDomBinding={focusDomBinding}
           onOpenTerm={(term) => {
@@ -1245,7 +1276,7 @@ export function App() {
                   ? {
                       ...c,
                       updatedAt: now,
-                      messages: [...c.messages, { id: `m-${Date.now()}`, author: "human", authorName: "You", body, createdAt: now }],
+                      messages: [...c.messages, { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
                     }
                   : c,
               ),
@@ -1267,7 +1298,7 @@ export function App() {
               comments: prev.comments.filter((c) => c.id !== cid),
             }));
             if (activeCommentId === cid) setActiveCommentId(null);
-            showToast("Deleted comment", undo);
+            showToast("已删除批注", undo);
           }}
           onCancelDraft={() => setDraftCommentAnchor(null)}
         />
@@ -1285,6 +1316,7 @@ export function App() {
           onSelectNode={(nodeId) => {
             setSelectedEventNodeId(nodeId);
             setCommentsOpen(false);
+            setDesignOpen(false);
           }}
         />
       )}
@@ -1300,6 +1332,7 @@ export function App() {
           onSelectEventNode={(nid) => {
             setSelectedEventNodeId(nid);
             setCommentsOpen(false);
+            setDesignOpen(false);
           }}
           onSelectComment={(cid) => {
             const c = workspace.comments.find((item) => item.id === cid);
@@ -1308,6 +1341,11 @@ export function App() {
           onOpenGlossaryTerm={(term) => {
             setGlossarySearch(term);
             setGlossaryOpen(true);
+          }}
+          onOpenDesignSystem={() => {
+            setDesignOpen(true);
+            setCommentsOpen(false);
+            setSelectedEventNodeId(null);
           }}
           onZoomFit={zoomToFitAll}
           onToggleXRay={() => setXray((v) => !v)}
@@ -1329,12 +1367,11 @@ export function App() {
               ...prev,
               screens: prev.screens.map((s) => (s.id === sid ? { ...s, html } : s)),
             }));
-            showToast(`Saved .flow/${codeEditorScreen.file}`);
+            showToast(`已保存 .flow/${codeEditorScreen.file}`);
           }}
         />
       )}
 
-      {/* Subtle Bottom-Center Live Feedback / Undo Toast */}
       {toast && (
         <div
           className="chrome-pill"
@@ -1371,7 +1408,7 @@ export function App() {
                 padding: 0,
               }}
             >
-              Undo
+              撤销
             </button>
           )}
         </div>

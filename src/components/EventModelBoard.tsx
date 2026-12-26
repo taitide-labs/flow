@@ -38,7 +38,7 @@ const KIND_META: Record<
   }
 > = {
   command: {
-    label: "CMD",
+    label: "命令",
     bg: "var(--em-cmd-bg)",
     border: "var(--em-cmd-border)",
     accent: "var(--em-cmd-accent)",
@@ -46,7 +46,7 @@ const KIND_META: Record<
     Icon: Zap,
   },
   event: {
-    label: "EVENT",
+    label: "事件",
     bg: "var(--em-evt-bg)",
     border: "var(--em-evt-border)",
     accent: "var(--em-evt-accent)",
@@ -54,7 +54,7 @@ const KIND_META: Record<
     Icon: Flame,
   },
   read_model: {
-    label: "VIEW",
+    label: "视图",
     bg: "var(--em-rm-bg)",
     border: "var(--em-rm-border)",
     accent: "var(--em-rm-accent)",
@@ -62,7 +62,7 @@ const KIND_META: Record<
     Icon: Eye,
   },
   automation: {
-    label: "AUTO",
+    label: "自动化",
     bg: "var(--em-auto-bg)",
     border: "var(--em-auto-border)",
     accent: "var(--em-auto-accent)",
@@ -97,9 +97,9 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   }, [comments]);
 
   const laneRows: { key: "interface" | "automation" | "event"; title: string; subtitle: string; y: number; h: number }[] = [
-    { key: "interface", title: "Cmd / View", subtitle: "UI boundary", y: layout.laneY.interface - model.y, h: layout.laneHeight.interface },
-    { key: "automation", title: "Automation", subtitle: "Policies & loops", y: layout.laneY.automation - model.y, h: layout.laneHeight.automation },
-    { key: "event", title: "Events", subtitle: "Immutable facts", y: layout.laneY.event - model.y, h: layout.laneHeight.event },
+    { key: "interface", title: "命令 / 视图", subtitle: "界面交互边界", y: layout.laneY.interface - model.y, h: layout.laneHeight.interface },
+    { key: "automation", title: "自动化", subtitle: "策略与执行循环", y: layout.laneY.automation - model.y, h: layout.laneHeight.automation },
+    { key: "event", title: "领域事件", subtitle: "不可变事实流", y: layout.laneY.event - model.y, h: layout.laneHeight.event },
   ];
 
   return (
@@ -110,9 +110,10 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
         top: model.y,
         width: layout.width,
         height: layout.height,
+        isolation: "isolate",
+        zIndex: 3,
       }}
     >
-      {/* Clean floating title bar above the Event Modeling board */}
       <div
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -130,14 +131,13 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
         }}
       >
         <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: "-0.01em", color: "var(--ink)" }}>
-          Event Model Timeline
+          事件建模时间轴
         </span>
-        <span className="mono tabular" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
-          {model.slices.length} slices · {model.nodes.length} nodes
+        <span className="tabular" style={{ fontSize: 11.5, color: "var(--ink-muted)" }}>
+          {model.slices.length} 个切片 · {model.nodes.length} 个节点
         </span>
       </div>
 
-      {/* Board Surface */}
       <div
         style={{
           position: "relative",
@@ -150,7 +150,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           overflow: "hidden",
         }}
       >
-        {/* Horizontal Swimlane Dividers + Left Rail Labels */}
+        {/* 泳道标签 */}
         {laneRows.map((lane, idx) => (
           <div
             key={lane.key}
@@ -186,7 +186,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           </div>
         ))}
 
-        {/* Vertical Slice Columns */}
+        {/* 垂直切片列 */}
         {orderedSlices.map((slice) => {
           const box = layout.slices[slice.id];
           if (!box) return null;
@@ -235,7 +235,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                   type="button"
                   className="icon-btn"
                   style={{ width: 24, height: 24 }}
-                  title={`Add Event node to ${slice.title}`}
+                  title={`在「${slice.title}」中新增节点`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onAddNode(slice.id, "event");
@@ -248,7 +248,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           );
         })}
 
-        {/* Event Modeling Sticky Cards */}
+        {/* 事件建模便签卡片 */}
         {model.nodes.map((node: EventNode) => {
           const box = layout.nodes[node.id];
           if (!box) return null;
@@ -310,9 +310,9 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 4,
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: 700,
-                    letterSpacing: "0.05em",
+                    letterSpacing: "0.03em",
                     color: meta.accent,
                   }}
                 >
@@ -322,14 +322,14 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
 
                 <div style={{ display: "flex", alignItems: "center", gap: 5, color: meta.ink, opacity: 0.72 }}>
                   {node.domBindings.length > 0 && (
-                    <span title={`Bound to ${node.domBindings.length} UI element(s)`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
+                    <span title={`已绑定 ${node.domBindings.length} 个界面元素`} style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
                       <Link2 size={10} />
                     </span>
                   )}
                   {node.gwt.length > 0 && (
                     <span
                       className="tabular"
-                      title={`${approvedGwt}/${node.gwt.length} GWT specs approved`}
+                      title={`已通过 ${approvedGwt}/${node.gwt.length} 条验收场景`}
                       style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}
                     >
                       <CheckCircle2 size={10} />
@@ -349,7 +349,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 style={{
                   fontSize: 13,
                   fontWeight: 600,
-                  letterSpacing: "-0.015em",
+                  letterSpacing: "-0.01em",
                   color: meta.ink,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -375,7 +375,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                       .slice(0, 2)
                       .map((f) => f.name)
                       .join(" · ")
-                  : node.aggregate ?? "domain"}
+                  : node.aggregate ?? "领域"}
               </div>
             </button>
           );

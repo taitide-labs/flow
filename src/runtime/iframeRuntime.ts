@@ -45,7 +45,7 @@ const BRIDGE_SCRIPT = `
 
   function rectPayload(el) {
     const r = el.getBoundingClientRect();
-    const visible = r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+    const visible = r.width > 1 && r.height > 1 && r.bottom > 4 && r.top < window.innerHeight - 4;
     return { x: r.left, y: r.top, width: r.width, height: r.height, visible };
   }
 
@@ -169,6 +169,33 @@ const BRIDGE_SCRIPT = `
 
   window.addEventListener("scroll", () => emitRects(), { passive: true });
   window.addEventListener("resize", () => emitRects());
+
+  // Always forward pinch-to-zoom (ctrlKey/metaKey wheel) to parent infinite canvas so zooming never gets trapped inside iframes
+  window.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      window.parent.postMessage({
+        type: "flow:wheelZoom",
+        screenId: SCREEN_ID,
+        deltaY: e.deltaY,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      }, "*");
+    }
+  }, { passive: false });
+
+  window.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  window.addEventListener("gesturechange", (e) => {
+    e.preventDefault();
+    const delta = (1 - (e.scale || 1)) * 40;
+    window.parent.postMessage({
+      type: "flow:wheelZoom",
+      screenId: SCREEN_ID,
+      deltaY: delta,
+      clientX: e.clientX || window.innerWidth / 2,
+      clientY: e.clientY || window.innerHeight / 2,
+    }, "*");
+  }, { passive: false });
 
   window.addEventListener("message", (event) => {
     const msg = event.data;

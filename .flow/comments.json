@@ -6,7 +6,7 @@
     "flowId": "diff.approve",
     "selector": "[data-flow-id=\"diff.approve\"]",
     "elementTag": "button",
-    "elementText": "Approve & Apply",
+    "elementText": "批准并应用",
     "anchorX": 0.91,
     "anchorY": 0.92,
     "category": "decision",
@@ -15,8 +15,8 @@
       {
         "id": "m-1",
         "author": "human",
-        "authorName": "Founder",
-        "body": "After approving a patch, should we auto-run affected tests in the right Terminal tab, or keep it opt-in?",
+        "authorName": "产品负责人",
+        "body": "点击「批准并应用」后，是否默认在右侧终端自动重跑受影响的单元测试，还是做成可选项？",
         "createdAt": "2026-12-26T15:12:00.000Z"
       }
     ],
@@ -30,7 +30,7 @@
     "flowId": "composer.send",
     "selector": "[data-flow-id=\"composer.send\"]",
     "elementTag": "button",
-    "elementText": "Send",
+    "elementText": "发送",
     "anchorX": 0.62,
     "anchorY": 0.91,
     "category": "change",
@@ -39,8 +39,8 @@
       {
         "id": "m-2",
         "author": "human",
-        "authorName": "Founder",
-        "body": "Support steering mid-turn: if the agent is currently running, Send should queue a steer message instead of blocking input.",
+        "authorName": "产品负责人",
+        "body": "支持运行中插话纠偏：智能体正在执行工具时，点击发送应当把消息排队注入下一步，不要禁用输入框。",
         "createdAt": "2026-12-26T15:24:00.000Z"
       }
     ],
@@ -57,15 +57,15 @@
       {
         "id": "m-3",
         "author": "human",
-        "authorName": "Founder",
-        "body": "Ensure file mutations always pass through an ApprovalGate before touching the user's primary branch.",
+        "authorName": "产品负责人",
+        "body": "所有涉及修改本地文件的操作，必须先经过审批闸门，禁止直接改动主分支。",
         "createdAt": "2026-12-26T14:50:00.000Z"
       },
       {
         "id": "m-4",
         "author": "agent",
-        "authorName": "Claude Code",
-        "body": "Updated AgentLoopRunner GWT spec and wired DiffPatchProposed -> DiffInspector -> ApproveDiff across both Desktop and Mobile screens.",
+        "authorName": "外部 Agent",
+        "body": "已更新「智能体主循环」的 GWT 规则，并打通「变更补丁已提议 → 差异检视视图 → 批准变更」全链路。",
         "createdAt": "2026-12-26T14:52:00.000Z"
       }
     ],

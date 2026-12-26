@@ -25,10 +25,10 @@ interface EventNodeInspectorProps {
 }
 
 const KIND_STYLE = {
-  command: { label: "Command", accent: "var(--em-cmd-accent)", bg: "var(--em-cmd-bg)", ink: "var(--em-cmd-ink)", Icon: Zap },
-  event: { label: "Domain Event", accent: "var(--em-evt-accent)", bg: "var(--em-evt-bg)", ink: "var(--em-evt-ink)", Icon: Flame },
-  read_model: { label: "Read Model", accent: "var(--em-rm-accent)", bg: "var(--em-rm-bg)", ink: "var(--em-rm-ink)", Icon: Eye },
-  automation: { label: "Automation", accent: "var(--em-auto-accent)", bg: "var(--em-auto-bg)", ink: "var(--em-auto-ink)", Icon: Cog },
+  command: { label: "命令 · Command", accent: "var(--em-cmd-accent)", bg: "var(--em-cmd-bg)", ink: "var(--em-cmd-ink)", Icon: Zap },
+  event: { label: "领域事件 · Event", accent: "var(--em-evt-accent)", bg: "var(--em-evt-bg)", ink: "var(--em-evt-ink)", Icon: Flame },
+  read_model: { label: "视图投影 · Read Model", accent: "var(--em-rm-accent)", bg: "var(--em-rm-bg)", ink: "var(--em-rm-ink)", Icon: Eye },
+  automation: { label: "自动化 · Automation", accent: "var(--em-auto-accent)", bg: "var(--em-auto-bg)", ink: "var(--em-auto-ink)", Icon: Cog },
 } as const;
 
 export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
@@ -110,17 +110,16 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
         position: "fixed",
         top: 64,
         right: 72,
-        width: 356,
+        width: 364,
         maxHeight: "calc(100vh - 136px)",
         overflowY: "auto",
         padding: 16,
         display: "flex",
         flexDirection: "column",
-        gap: 16,
+        gap: 15,
         zIndex: 60,
       }}
     >
-      {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
           <span
@@ -133,7 +132,6 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
               borderRadius: 999,
               fontSize: 10.5,
               fontWeight: 700,
-              letterSpacing: "0.04em",
               background: meta.bg,
               color: meta.accent,
             }}
@@ -145,13 +143,13 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
           <input
             value={node.title}
             onChange={(e) => onUpdateNode({ ...node, title: e.target.value })}
-            aria-label="Node title"
+            aria-label="节点名称"
             style={{
               border: "none",
               background: "transparent",
               fontSize: 16,
               fontWeight: 650,
-              letterSpacing: "-0.02em",
+              letterSpacing: "-0.015em",
               color: "var(--ink)",
               padding: 0,
               width: "100%",
@@ -164,7 +162,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            title="Add decision comment on this node"
+            title="对此节点添加决策批注"
             onClick={() => onCreateCommentOnNode(node.id)}
           >
             <MessageSquarePlus size={14} />
@@ -173,7 +171,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28, color: "var(--danger)" }}
-            title="Delete node"
+            title="删除节点"
             onClick={() => onDeleteNode(node.id)}
           >
             <Trash2 size={14} />
@@ -182,7 +180,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             type="button"
             className="icon-btn"
             style={{ width: 28, height: 28 }}
-            title="Close (Esc)"
+            title="关闭 (Esc)"
             onClick={onClose}
           >
             <X size={15} />
@@ -190,7 +188,6 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
         </div>
       </div>
 
-      {/* Summary */}
       <textarea
         value={node.summary}
         onChange={(e) => onUpdateNode({ ...node, summary: e.target.value })}
@@ -204,18 +201,15 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
           borderRadius: 8,
           padding: "8px 10px",
           fontSize: 12.5,
-          lineHeight: 1.5,
+          lineHeight: 1.55,
           color: "var(--ink)",
           resize: "vertical",
         }}
       />
 
-      {/* Bound UI DOM Elements */}
       {node.domBindings.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Bound UI Elements
-          </div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>绑定界面元素</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             {node.domBindings.map((b) => (
               <button
@@ -250,19 +244,16 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
         </section>
       )}
 
-      {/* Schema / Payload Fields */}
       <section style={{ display: "flex", flexDirection: "column", gap: 7 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Payload Schema
-          </span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>数据结构</span>
           <button
             type="button"
             className="pill-btn"
             style={{ height: 22, padding: "0 7px", fontSize: 11 }}
             onClick={() => setAddingField((v) => !v)}
           >
-            <Plus size={12} /> Field
+            <Plus size={12} /> 字段
           </button>
         </div>
 
@@ -275,7 +266,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
           }}
         >
           {node.fields.length === 0 ? (
-            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--ink-muted)" }}>No fields defined</div>
+            <div style={{ padding: "10px 12px", fontSize: 12, color: "var(--ink-muted)" }}>暂无字段</div>
           ) : (
             node.fields.map((f, idx) => (
               <div
@@ -305,7 +296,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             <input
               value={fieldName}
               onChange={(e) => setFieldName(e.target.value)}
-              placeholder="fieldName"
+              placeholder="字段名"
               autoFocus
               className="mono"
               style={{
@@ -320,7 +311,7 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             <input
               value={fieldType}
               onChange={(e) => setFieldType(e.target.value)}
-              placeholder="type"
+              placeholder="类型"
               className="mono"
               style={{
                 width: 90,
@@ -332,25 +323,22 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
               }}
             />
             <button type="submit" className="pill-btn is-primary" style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}>
-              Add
+              添加
             </button>
           </form>
         )}
       </section>
 
-      {/* Given / When / Then Specifications */}
       <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Given / When / Then
-          </span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>验收场景（Given / When / Then）</span>
           <button
             type="button"
             className="pill-btn"
             style={{ height: 22, padding: "0 7px", fontSize: 11 }}
             onClick={() => setAddingGwt((v) => !v)}
           >
-            <Plus size={12} /> Spec
+            <Plus size={12} /> 场景
           </button>
         </div>
 
@@ -369,45 +357,42 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
               <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>{spec.title}</span>
-              <div style={{ display: "flex", gap: 4 }}>
-                <button
-                  type="button"
-                  onClick={() => setGwtStatus(spec.id, "approved")}
-                  title="Approve scenario"
-                  style={{
-                    border: "none",
-                    borderRadius: 999,
-                    padding: "2px 8px",
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 3,
-                    background: spec.status === "approved" ? "var(--success)" : "var(--chrome-hover)",
-                    color: spec.status === "approved" ? "#fff" : "var(--ink-muted)",
-                  }}
-                >
-                  <Check size={10} />
-                  {spec.status === "approved" ? "Approved" : "Approve"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setGwtStatus(spec.id, spec.status === "approved" ? "proposed" : "approved")}
+                style={{
+                  border: "none",
+                  borderRadius: 999,
+                  padding: "2px 8px",
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 3,
+                  background: spec.status === "approved" ? "var(--success)" : "var(--chrome-hover)",
+                  color: spec.status === "approved" ? "#fff" : "var(--ink-muted)",
+                }}
+              >
+                <Check size={10} />
+                {spec.status === "approved" ? "已确认" : "确认"}
+              </button>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, lineHeight: 1.45 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, lineHeight: 1.5 }}>
               {spec.given.map((g, i) => (
                 <div key={i}>
-                  <span className="mono" style={{ color: "var(--em-evt-accent)", fontWeight: 600, marginRight: 6 }}>GIVEN</span>
+                  <span style={{ color: "var(--em-evt-accent)", fontWeight: 600, marginRight: 6 }}>前置</span>
                   <span style={{ color: "var(--ink-secondary)" }}>{g}</span>
                 </div>
               ))}
               <div>
-                <span className="mono" style={{ color: "var(--em-cmd-accent)", fontWeight: 600, marginRight: 6 }}>WHEN</span>
+                <span style={{ color: "var(--em-cmd-accent)", fontWeight: 600, marginRight: 6 }}>当执行</span>
                 <span style={{ color: "var(--ink)" }}>{spec.when}</span>
               </div>
               {spec.then.map((t, i) => (
                 <div key={i}>
-                  <span className="mono" style={{ color: "var(--em-rm-accent)", fontWeight: 600, marginRight: 6 }}>THEN</span>
+                  <span style={{ color: "var(--em-rm-accent)", fontWeight: 600, marginRight: 6 }}>预期</span>
                   <span style={{ color: "var(--ink-secondary)" }}>{t}</span>
                 </div>
               ))}
@@ -431,46 +416,43 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             <input
               value={gwtTitle}
               onChange={(e) => setGwtTitle(e.target.value)}
-              placeholder="Scenario title"
+              placeholder="场景名称"
               autoFocus
               style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
             />
             <input
               value={gwtGiven}
               onChange={(e) => setGwtGiven(e.target.value)}
-              placeholder="Given (initial state)"
+              placeholder="前置条件（Given）"
               style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
             />
             <input
               value={gwtWhen}
               onChange={(e) => setGwtWhen(e.target.value)}
-              placeholder="When (command / action)"
+              placeholder="触发动作（When）"
               style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
             />
             <input
               value={gwtThen}
               onChange={(e) => setGwtThen(e.target.value)}
-              placeholder="Then (expected event / state)"
+              placeholder="预期结果（Then）"
               style={{ border: "1px solid var(--chrome-border)", background: "var(--chrome-hover)", borderRadius: 6, padding: "5px 8px", fontSize: 12 }}
             />
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
               <button type="button" className="pill-btn" style={{ height: 26, fontSize: 11 }} onClick={() => setAddingGwt(false)}>
-                Cancel
+                取消
               </button>
               <button type="submit" className="pill-btn is-primary" style={{ height: 26, fontSize: 11 }}>
-                Save Spec
+                保存
               </button>
             </div>
           </form>
         )}
       </section>
 
-      {/* Ubiquitous Language Terms */}
       {node.terms.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, color: "var(--ink-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-            Ubiquitous Language
-          </span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>关联统一语言</span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
             {node.terms.map((term) => (
               <button

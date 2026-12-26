@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Eye, Flame, Laptop, MessageSquare, Search, Sparkles, Zap } from "lucide-react";
-import type { FlowWorkspace } from "@shared/types";
+import { BookOpen, Eye, Flame, Laptop, MessageSquare, Palette, Search, Sparkles, Zap } from "lucide-react";
+import { BREAKPOINTS, type FlowWorkspace } from "@shared/types";
 
 export interface PaletteItem {
   id: string;
-  group: "Actions" | "Screens" | "Event Model" | "Comments" | "Glossary";
+  group: "操作" | "页面" | "事件模型" | "批注" | "统一语言";
   title: string;
   subtitle?: string;
   shortcut?: string;
@@ -19,6 +19,7 @@ interface CommandPaletteProps {
   onSelectEventNode: (nodeId: string) => void;
   onSelectComment: (commentId: string) => void;
   onOpenGlossaryTerm: (term: string) => void;
+  onOpenDesignSystem: () => void;
   onZoomFit: () => void;
   onToggleXRay: () => void;
   onOpenAgentSync: () => void;
@@ -32,6 +33,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectEventNode,
   onSelectComment,
   onOpenGlossaryTerm,
+  onOpenDesignSystem,
   onZoomFit,
   onToggleXRay,
   onOpenAgentSync,
@@ -49,8 +51,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const list: PaletteItem[] = [
       {
         id: "act-fit",
-        group: "Actions",
-        title: "Zoom to Fit All",
+        group: "操作",
+        title: "缩放适配全览",
         shortcut: "⇧1",
         icon: <Sparkles size={14} />,
         onRun: () => {
@@ -60,8 +62,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: "act-xray",
-        group: "Actions",
-        title: "Toggle Event Modeling X-Ray",
+        group: "操作",
+        title: "切换 DOM ↔ 事件流透视（X-Ray）",
         shortcut: "X",
         icon: <Eye size={14} />,
         onRun: () => {
@@ -70,9 +72,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: "act-design",
+        group: "操作",
+        title: "打开统一设计系统面板",
+        icon: <Palette size={14} />,
+        onRun: () => {
+          onOpenDesignSystem();
+          onClose();
+        },
+      },
+      {
         id: "act-agent",
-        group: "Actions",
-        title: "Open Agent Sync & Copy Context Brief",
+        group: "操作",
+        title: "打开 Agent 同步桥接与决策包",
         icon: <Sparkles size={14} />,
         onRun: () => {
           onOpenAgentSync();
@@ -81,8 +93,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: "act-theme",
-        group: "Actions",
-        title: "Toggle Canvas Light / Dark Theme",
+        group: "操作",
+        title: "切换画布浅色 / 深色主题",
         icon: <Sparkles size={14} />,
         onRun: () => {
           onToggleTheme();
@@ -91,9 +103,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       ...workspace.screens.map((s) => ({
         id: `scr-${s.id}`,
-        group: "Screens" as const,
+        group: "页面" as const,
         title: s.title,
-        subtitle: `${s.breakpoint} · ${s.file}`,
+        subtitle: `${BREAKPOINTS[s.breakpoint].label} · ${s.file}`,
         icon: <Laptop size={14} />,
         onRun: () => {
           onSelectScreen(s.id);
@@ -102,9 +114,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       })),
       ...workspace.model.nodes.map((n) => ({
         id: `em-${n.id}`,
-        group: "Event Model" as const,
+        group: "事件模型" as const,
         title: n.title,
-        subtitle: `${n.kind.replace("_", " ")} · ${n.summary}`,
+        subtitle: n.summary,
         icon: n.kind === "command" ? <Zap size={14} /> : n.kind === "event" ? <Flame size={14} /> : <Eye size={14} />,
         onRun: () => {
           onSelectEventNode(n.id);
@@ -115,9 +127,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         .filter((c) => c.status === "open")
         .map((c) => ({
           id: `cmt-${c.id}`,
-          group: "Comments" as const,
+          group: "批注" as const,
           title: c.messages[0]?.body ?? c.id,
-          subtitle: c.flowId ? `${c.screenId}#${c.flowId}` : c.eventNodeId ?? c.screenId,
+          subtitle: c.elementText ?? c.flowId ?? c.eventNodeId ?? c.screenId,
           icon: <MessageSquare size={14} />,
           onRun: () => {
             onSelectComment(c.id);
@@ -126,7 +138,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         })),
       ...workspace.glossary.map((g) => ({
         id: `gl-${g.id}`,
-        group: "Glossary" as const,
+        group: "统一语言" as const,
         title: g.term,
         subtitle: g.definition,
         icon: <BookOpen size={14} />,
@@ -142,7 +154,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     return list.filter(
       (i) => i.title.toLowerCase().includes(q) || (i.subtitle && i.subtitle.toLowerCase().includes(q)) || i.group.toLowerCase().includes(q),
     );
-  }, [workspace, query, onClose, onZoomFit, onToggleXRay, onOpenAgentSync, onToggleTheme, onSelectScreen, onSelectEventNode, onSelectComment, onOpenGlossaryTerm]);
+  }, [workspace, query, onClose, onZoomFit, onToggleXRay, onOpenDesignSystem, onOpenAgentSync, onToggleTheme, onSelectScreen, onSelectEventNode, onSelectComment, onOpenGlossaryTerm]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -197,7 +209,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to screen, command, event, term, or action..."
+            placeholder="搜索页面、命令、事件、批注、术语或快捷操作..."
             style={{
               flex: 1,
               border: "none",
@@ -212,7 +224,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="thin-scroll" style={{ maxHeight: 380, overflowY: "auto", padding: 6 }}>
           {items.length === 0 ? (
             <div style={{ padding: 24, textAlign: "center", fontSize: 13, color: "var(--ink-muted)" }}>
-              No matching screens, events, or terms.
+              没有匹配的页面、事件或术语。
             </div>
           ) : (
             items.map((item, idx) => {

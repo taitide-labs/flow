@@ -59,9 +59,9 @@ export const CodeEditorModal: React.FC<CodeEditorModalProps> = ({ screen, onClos
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button type="button" className="pill-btn is-primary" style={{ height: 30, fontSize: 12 }} onClick={handleSave}>
-              <Save size={13} /> Save
+              <Save size={13} /> 保存
             </button>
-            <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose}>
+            <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="关闭">
               <X size={15} />
             </button>
           </div>

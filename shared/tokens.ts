@@ -8,11 +8,11 @@ export interface AccentPreset {
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { name: "Cobalt", accent: "#2563EB", softLight: "#EFF6FF", softDark: "#172554" },
-  { name: "Violet", accent: "#6D28D9", softLight: "#F5F3FF", softDark: "#2E1065" },
-  { name: "Emerald", accent: "#059669", softLight: "#ECFDF5", softDark: "#064E3B" },
-  { name: "Amber", accent: "#D97706", softLight: "#FFFBEB", softDark: "#451A03" },
-  { name: "Obsidian", accent: "#18181B", softLight: "#F4F4F5", softDark: "#27272A" },
+  { name: "钴蓝", accent: "#2563EB", softLight: "#EFF6FF", softDark: "#172554" },
+  { name: "靛紫", accent: "#6D28D9", softLight: "#F5F3FF", softDark: "#2E1065" },
+  { name: "翠绿", accent: "#059669", softLight: "#ECFDF5", softDark: "#064E3B" },
+  { name: "琥珀", accent: "#D97706", softLight: "#FFFBEB", softDark: "#451A03" },
+  { name: "曜黑", accent: "#18181B", softLight: "#F4F4F5", softDark: "#27272A" },
 ];
 
 export function buildPalette(

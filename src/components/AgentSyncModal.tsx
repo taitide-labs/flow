@@ -14,7 +14,7 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
     fetch("/api/context")
       .then((r) => r.json())
       .then((d) => setMarkdown(d.markdown ?? ""))
-      .catch(() => setMarkdown("Unable to load context from local sync server."));
+      .catch(() => setMarkdown("无法从本地同步服务加载上下文。"));
   }, []);
 
   const copyText = async (text: string, which: "brief" | "cli") => {
@@ -61,18 +61,17 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
         >
           <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
             <Terminal size={16} style={{ color: "var(--brand)" }} />
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Agent Bridge (BYO-Agent)</span>
-            <span className="mono tabular" style={{ fontSize: 11, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 7px", borderRadius: 999 }}>
-              {openCommentsCount} open
+            <span style={{ fontSize: 14, fontWeight: 600 }}>外部 Agent 桥接</span>
+            <span className="tabular" style={{ fontSize: 11, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 7px", borderRadius: 999 }}>
+              {openCommentsCount} 条待处理
             </span>
           </div>
-          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose}>
+          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="关闭">
             <X size={15} />
           </button>
         </div>
 
         <div className="thin-scroll" style={{ padding: 16, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
-          {/* Direct CLI Commands */}
           <div
             style={{
               borderRadius: 10,
@@ -95,15 +94,14 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
               onClick={() => copyText("bun run flow comments --open && bun run flow context", "cli")}
             >
               {copied === "cli" ? <Check size={13} /> : <Copy size={13} />}
-              {copied === "cli" ? "Copied" : "Copy CLI"}
+              {copied === "cli" ? "已复制" : "复制命令"}
             </button>
           </div>
 
-          {/* Live Token-Efficient Agent Brief */}
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-secondary)" }}>
-                Structured Decision Packet (.flow/ Live Snapshot)
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-secondary)" }}>
+                结构化决策上下文（.flow/ 实时快照）
               </span>
               <button
                 type="button"
@@ -112,7 +110,7 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
                 onClick={() => copyText(markdown, "brief")}
               >
                 {copied === "brief" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "brief" ? "Copied Brief" : "Copy Agent Brief"}
+                {copied === "brief" ? "已复制" : "复制给 Agent"}
               </button>
             </div>
             <pre

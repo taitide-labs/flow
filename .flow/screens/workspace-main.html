@@ -11,10 +11,13 @@
   }
   @media (max-width: 640px) {
     .ah-shell { grid-template-columns: 1fr; }
-    .ah-sidebar { border-right: none !important; border-bottom: 1px solid var(--fl-border); }
+    .ah-sidebar { border-right: none !important; border-bottom: 1px solid var(--fl-border); padding: 10px 12px !important; }
+    .ah-sidebar .ah-recent-block { display: none; }
+    .ah-stream { padding: 14px !important; }
+    .ah-topbar { padding: 10px 14px !important; }
   }
 
-  /* Left Rail: Sessions */
+  /* 左栏：对话列表 */
   .ah-sidebar {
     background: var(--fl-surface);
     border-right: 1px solid var(--fl-border);
@@ -51,8 +54,7 @@
   .ah-section-label {
     font-size: 10.5px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     color: var(--fl-muted);
     padding: 0 6px;
   }
@@ -110,7 +112,7 @@
     color: var(--fl-muted);
   }
 
-  /* Center: Conversation & Composer */
+  /* 中栏：对话流与输入框 */
   .ah-main {
     display: flex;
     flex-direction: column;
@@ -126,7 +128,7 @@
     border-bottom: 1px solid var(--fl-border);
     position: sticky;
     top: 0;
-    background: color-mix(in srgb, var(--fl-bg) 90%, transparent);
+    background: color-mix(in srgb, var(--fl-bg) 92%, transparent);
     backdrop-filter: blur(8px);
     z-index: 5;
   }
@@ -171,7 +173,7 @@
     border-radius: var(--fl-radius-md);
     padding: 11px 14px;
     font-size: 13px;
-    line-height: 1.55;
+    line-height: 1.6;
   }
   .ah-tool-card {
     background: var(--fl-surface);
@@ -193,10 +195,12 @@
     font-family: var(--fl-font-mono);
     font-size: 11.5px;
     color: var(--fl-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .ah-assistant-text {
     font-size: 13px;
-    line-height: 1.62;
+    line-height: 1.65;
     color: var(--fl-text);
   }
   .ah-assistant-text p { margin: 0 0 8px; }
@@ -245,7 +249,7 @@
     gap: 8px;
   }
 
-  /* Right Workbench: Diff / Terminal */
+  /* 右栏：代码差异 / 终端 */
   .ah-workbench {
     border-left: 1px solid var(--fl-border);
     background: var(--fl-surface);
@@ -346,7 +350,7 @@
 </style>
 
 <div class="ah-shell">
-  <!-- Left Column: Sessions -->
+  <!-- 左侧栏：对话列表 -->
   <aside class="ah-sidebar" data-flow-id="sessions.list" data-flow-view="rm-session-list">
     <div class="ah-brand">
       <div class="ah-brand-left">
@@ -358,137 +362,139 @@
         data-flow-id="sessions.create"
         data-flow-command="cmd-create-session"
         id="btn-new-session"
-      >+ New</button>
+      >+ 新建</button>
     </div>
 
-    <input class="fl-input" type="search" placeholder="Filter sessions..." aria-label="Filter sessions" />
+    <input class="fl-input" type="search" placeholder="筛选对话..." aria-label="筛选对话" />
 
-    <div class="ah-section-label">Active Worktrees</div>
+    <div class="ah-section-label">进行中的工作树</div>
     <div class="ah-session-list" id="session-list">
       <button class="ah-session-item is-active" data-session="s1">
         <div class="ah-session-top">
-          <span class="ah-session-title">Fix flaky websocket retry</span>
-          <span class="ah-dot ah-dot-warn" title="Awaiting approval"></span>
+          <span class="ah-session-title">修复 WebSocket 重连风暴</span>
+          <span class="ah-dot ah-dot-warn" title="待审批"></span>
         </div>
         <div class="ah-session-meta">
           <span class="fl-mono">wt/ws-retry</span>
-          <span class="fl-num">1 patch</span>
+          <span class="fl-num">1 个补丁</span>
         </div>
       </button>
 
       <button class="ah-session-item" data-session="s2">
         <div class="ah-session-top">
-          <span class="ah-session-title">Migrate event store to SQLite</span>
-          <span class="ah-dot ah-dot-live" title="Running"></span>
+          <span class="ah-session-title">将事件日志迁移至 SQLite</span>
+          <span class="ah-dot ah-dot-live" title="执行中"></span>
         </div>
         <div class="ah-session-meta">
           <span class="fl-mono">wt/sqlite-log</span>
-          <span class="fl-num">Turn 6</span>
+          <span class="fl-num">第 6 轮</span>
         </div>
       </button>
 
       <button class="ah-session-item" data-session="s3">
         <div class="ah-session-top">
-          <span class="ah-session-title">Add OAuth PKCE callback</span>
-          <span class="ah-dot ah-dot-done" title="Merged"></span>
+          <span class="ah-session-title">接入 OAuth PKCE 登录回调</span>
+          <span class="ah-dot ah-dot-done" title="已合并"></span>
         </div>
         <div class="ah-session-meta">
           <span class="fl-mono">main</span>
-          <span class="fl-num">2h ago</span>
+          <span class="fl-num">2 小时前</span>
         </div>
       </button>
     </div>
 
-    <div class="ah-section-label" style="margin-top: 8px;">Recent</div>
-    <div class="ah-session-list">
-      <button class="ah-session-item" data-session="s4">
-        <div class="ah-session-top">
-          <span class="ah-session-title">Audit sandbox PTY cleanup</span>
-        </div>
-        <div class="ah-session-meta">
-          <span class="fl-mono">wt/pty-guard</span>
-          <span class="fl-num">Yesterday</span>
-        </div>
-      </button>
+    <div class="ah-recent-block">
+      <div class="ah-section-label" style="margin: 8px 0 4px;">最近记录</div>
+      <div class="ah-session-list">
+        <button class="ah-session-item" data-session="s4">
+          <div class="ah-session-top">
+            <span class="ah-session-title">排查沙箱 PTY 进程残留</span>
+          </div>
+          <div class="ah-session-meta">
+            <span class="fl-mono">wt/pty-guard</span>
+            <span class="fl-num">昨天</span>
+          </div>
+        </button>
+      </div>
     </div>
   </aside>
 
-  <!-- Center Column: Conversation & Prompt Composer -->
+  <!-- 中间栏：对话记录与输入 -->
   <main class="ah-main">
     <header class="ah-topbar">
       <div>
-        <div class="ah-topbar-title">Fix flaky websocket retry</div>
+        <div class="ah-topbar-title">修复 WebSocket 重连风暴</div>
         <div class="ah-topbar-meta">
           <span class="fl-mono">wt/ws-retry</span>
           <span>·</span>
-          <span class="fl-num">38.4k / 200k ctx</span>
+          <span class="fl-num">38.4k / 200k 上下文</span>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
-        <span class="fl-badge fl-badge-warn">Approval Gate</span>
-        <span class="fl-badge fl-badge-accent">gate-writes</span>
+        <span class="fl-badge fl-badge-warn">审批闸门</span>
+        <span class="fl-badge fl-badge-accent">写入拦截</span>
       </div>
     </header>
 
     <section class="ah-stream" id="chat-stream" data-flow-id="chat.stream" data-flow-view="rm-message-feed">
       <article class="ah-msg">
         <div class="ah-msg-head">
-          <span class="ah-msg-author">You</span>
+          <span class="ah-msg-author">你</span>
           <span class="fl-num">15:08</span>
         </div>
         <div class="ah-user-bubble">
-          WebSocket reconnects occasionally storm the gateway after sleep/wake. Add capped exponential backoff with jitter and verify with unit tests.
+          系统休眠唤醒后，WebSocket 重连偶尔会瞬间打爆网关。请加上有上限的指数退避与随机抖动，并用单元测试验证。
         </div>
       </article>
 
       <article class="ah-msg">
         <div class="ah-msg-head">
-          <span class="ah-msg-author">Harness Agent</span>
-          <span class="fl-badge">Turn 3</span>
+          <span class="ah-msg-author">Harness 智能体</span>
+          <span class="fl-badge">第 3 轮</span>
           <span class="fl-num">15:09</span>
         </div>
 
         <div class="ah-tool-card">
           <div class="ah-tool-row">
             <span class="ah-tool-cmd">read_file src/runtime/retry.ts</span>
-            <span class="fl-badge fl-badge-success">142 lines</span>
+            <span class="fl-badge fl-badge-success">142 行</span>
           </div>
           <div class="ah-tool-row">
             <span class="ah-tool-cmd">bun test tests/retry.spec.ts</span>
-            <span class="fl-badge fl-badge-success">12 passed · 184ms</span>
+            <span class="fl-badge fl-badge-success">12 通过 · 184ms</span>
           </div>
         </div>
 
         <div class="ah-assistant-text">
           <p>
-            Found the root cause in <code>src/runtime/retry.ts</code>: reconnect delay multiplied linearly without an upper bound or random jitter, causing synchronized reconnect spikes.
+            已定位根因：<code>src/runtime/retry.ts</code> 中重连间隔线性增长且缺少上限与随机抖动，唤醒时会触发雪崩重连。
           </p>
           <p>
-            I staged a minimal patch capping backoff at <code>15,000ms</code> with full decorrelated jitter and added deterministic seed tests. Review the hunk in the Diff panel to apply.
+            现已暂存最小补丁，将退避上限锁定在 <code>15,000ms</code> 并引入去相关抖动，同时补充了确定性测试。请在右侧「代码差异」确认后应用。
           </p>
         </div>
 
         <div class="ah-gate-banner">
           <div>
-            <strong>Patch #p-204 staged</strong> · <span class="fl-mono">src/runtime/retry.ts</span> (<span class="fl-num">+14 −4</span>)
+            <strong>已暂存补丁 #p-204</strong> · <span class="fl-mono">src/runtime/retry.ts</span> (<span class="fl-num">+14 −4</span>)
           </div>
-          <span class="fl-badge fl-badge-warn">Awaiting decision</span>
+          <span class="fl-badge fl-badge-warn">待决策</span>
         </div>
       </article>
 
       <article class="ah-msg">
         <div class="ah-msg-head">
-          <span class="ah-msg-author">Verification Trace</span>
+          <span class="ah-msg-author">不变量校验</span>
           <span class="fl-num">15:10</span>
         </div>
         <div class="ah-tool-card">
           <div class="ah-tool-row">
-            <span class="ah-tool-cmd">Invariant: maxDelayMs &lt;= 15_000</span>
-            <span class="fl-badge fl-badge-success">Verified</span>
+            <span class="ah-tool-cmd">约束: maxDelayMs &lt;= 15_000</span>
+            <span class="fl-badge fl-badge-success">通过</span>
           </div>
           <div class="ah-tool-row">
-            <span class="ah-tool-cmd">Invariant: zero concurrent timers on wake</span>
-            <span class="fl-badge fl-badge-success">Verified</span>
+            <span class="ah-tool-cmd">约束: 唤醒时无并发重连定时器</span>
+            <span class="fl-badge fl-badge-success">通过</span>
           </div>
         </div>
       </article>
@@ -499,11 +505,11 @@
         <textarea
           id="prompt-input"
           data-flow-id="composer.input"
-          placeholder="Steer turn, request follow-up, or reference @file..."
+          placeholder="输入新指令、运行中插话纠偏，或 @ 引用文件..."
         ></textarea>
         <div class="ah-composer-bar">
           <div style="display:flex; align-items:center; gap:6px;">
-            <span class="fl-badge">Claude Sonnet / Neon</span>
+            <span class="fl-badge">外部 Agent 驱动</span>
             <span class="fl-badge">⌘↵</span>
           </div>
           <button
@@ -511,28 +517,28 @@
             id="btn-send"
             data-flow-id="composer.send"
             data-flow-command="cmd-send-message"
-          >Send</button>
+          >发送</button>
         </div>
       </div>
     </div>
   </main>
 
-  <!-- Right Column: Diff & Terminal Workbench -->
+  <!-- 右侧栏：代码差异 / 终端 -->
   <aside class="ah-workbench" data-flow-id="workbench.panel">
     <div class="ah-wb-tabs">
       <div class="ah-tab-group" role="tablist">
-        <button class="ah-tab is-active" id="tab-diff" data-tab="diff" role="tab">Diff (1)</button>
-        <button class="ah-tab" id="tab-terminal" data-tab="terminal" role="tab">Terminal</button>
+        <button class="ah-tab is-active" id="tab-diff" data-tab="diff" role="tab">代码差异 (1)</button>
+        <button class="ah-tab" id="tab-terminal" data-tab="terminal" role="tab">终端</button>
       </div>
       <span class="fl-badge fl-num">+14 −4</span>
     </div>
 
-    <!-- Diff Pane -->
+    <!-- 差异视图 -->
     <div class="ah-wb-body" id="pane-diff" data-flow-id="workbench.diff" data-flow-view="rm-diff-view">
       <div class="ah-diff-file">
         <div class="ah-diff-head">
           <span>src/runtime/retry.ts</span>
-          <span class="fl-badge fl-badge-warn" id="patch-status">Pending</span>
+          <span class="fl-badge fl-badge-warn" id="patch-status">待审批</span>
         </div>
         <div class="ah-diff-lines">
           <div class="ah-line ah-line-ctx">  export function nextRetryDelay(attempt: number) {</div>
@@ -548,26 +554,26 @@
       <div class="ah-diff-file">
         <div class="ah-diff-head">
           <span>tests/retry.spec.ts</span>
-          <span class="fl-badge fl-badge-success">+2 tests</span>
+          <span class="fl-badge fl-badge-success">+2 条测试</span>
         </div>
         <div class="ah-diff-lines">
-          <div class="ah-line ah-line-add">+ test("caps reconnect backoff at 15s", () =&gt; {</div>
+          <div class="ah-line ah-line-add">+ test("重连退避上限不超过 15 秒", () =&gt; {</div>
           <div class="ah-line ah-line-add">+   expect(nextRetryDelay(12)).toBeLessThanOrEqual(15_000);</div>
           <div class="ah-line ah-line-add">+ });</div>
         </div>
       </div>
     </div>
 
-    <!-- Terminal Pane -->
+    <!-- 终端视图 -->
     <div class="ah-wb-body is-hidden" id="pane-terminal" data-flow-id="workbench.terminal" data-flow-view="rm-terminal-stream">
       <div class="ah-term">
         <div class="ah-term-dim">$ bun test tests/retry.spec.ts</div>
         <div class="ah-term-accent">bun test v1.5.0</div>
-        <div class="ah-term-ok">✓ caps reconnect backoff at 15s [1.2ms]</div>
-        <div class="ah-term-ok">✓ avoids thundering herd on wake [2.4ms]</div>
-        <div class="ah-term-ok">✓ cancels timer on manual disconnect [0.8ms]</div>
+        <div class="ah-term-ok">✓ 重连退避上限不超过 15 秒 [1.2ms]</div>
+        <div class="ah-term-ok">✓ 休眠唤醒时避免雪崩重连 [2.4ms]</div>
+        <div class="ah-term-ok">✓ 手动断开时清理定时器 [0.8ms]</div>
         <div class="ah-term-dim">──────────────────────────────────</div>
-        <div class="ah-term-ok">12 pass · 0 fail · 184ms</div>
+        <div class="ah-term-ok">12 通过 · 0 失败 · 184ms</div>
       </div>
       <div style="display:flex; justify-content:flex-end;">
         <button
@@ -575,7 +581,7 @@
           id="btn-stop"
           data-flow-id="terminal.interrupt"
           data-flow-command="cmd-interrupt-turn"
-        >Interrupt (SIGINT)</button>
+        >中断执行 (SIGINT)</button>
       </div>
     </div>
 
@@ -585,13 +591,13 @@
         id="btn-reject"
         data-flow-id="diff.reject"
         data-flow-command="cmd-reject-diff"
-      >Reject</button>
+      >驳回</button>
       <button
         class="fl-btn fl-btn-success"
         id="btn-approve"
         data-flow-id="diff.approve"
         data-flow-command="cmd-approve-diff"
-      >Approve &amp; Apply</button>
+      >批准并应用</button>
     </div>
   </aside>
 </div>
@@ -624,10 +630,10 @@
     const input = document.getElementById("prompt-input");
     const stream = document.getElementById("chat-stream");
     sendBtn?.addEventListener("click", () => {
-      const text = (input.value || "").trim() || "Run full integration tests after applying the patch.";
+      const text = (input.value || "").trim() || "应用补丁后请自动补跑全量集成测试。";
       const item = document.createElement("article");
       item.className = "ah-msg";
-      item.innerHTML = `<div class="ah-msg-head"><span class="ah-msg-author">You</span><span class="fl-num">Just now</span></div><div class="ah-user-bubble"></div>`;
+      item.innerHTML = `<div class="ah-msg-head"><span class="ah-msg-author">你</span><span class="fl-num">刚刚</span></div><div class="ah-user-bubble"></div>`;
       item.querySelector(".ah-user-bubble").textContent = text;
       stream.appendChild(item);
       input.value = "";
@@ -637,13 +643,13 @@
     const patchStatus = document.getElementById("patch-status");
     document.getElementById("btn-approve")?.addEventListener("click", () => {
       if (patchStatus) {
-        patchStatus.textContent = "Applied";
+        patchStatus.textContent = "已应用";
         patchStatus.className = "fl-badge fl-badge-success";
       }
     });
     document.getElementById("btn-reject")?.addEventListener("click", () => {
       if (patchStatus) {
-        patchStatus.textContent = "Rejected";
+        patchStatus.textContent = "已驳回";
         patchStatus.className = "fl-badge";
       }
     });
