@@ -1,6 +1,6 @@
 {
   "name": "@taitide/flow",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Agent-native visual requirements, live responsive HTML prototype, and Event Modeling static compiler.",
   "keywords": [
     "ai-agent",
