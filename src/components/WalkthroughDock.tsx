@@ -140,7 +140,7 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
             <button
               type="button"
               className="icon-btn"
-              data-tip="查看当前节点规格与 GWT"
+              data-tip="节点详情"
               style={{ width: 32, height: 32 }}
               onClick={onInspectCurrent}
             >
@@ -151,7 +151,7 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
           <button
             type="button"
             className="icon-btn"
-            data-tip={isAutoPlaying ? "暂停自动推演" : "自动分步播放"}
+            data-tip={isAutoPlaying ? "暂停" : "自动播放"}
             style={{ width: 32, height: 32 }}
             onClick={onToggleAutoPlay}
           >
@@ -173,7 +173,7 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
             <button
               type="button"
               className="pill-btn is-primary"
-              data-tip="从第 1 步重新推演"
+              data-tip="重新播放"
               style={{ height: 32, padding: "0 12px", fontSize: 12 }}
               onClick={() => onJump(0)}
             >
@@ -183,7 +183,7 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
             <button
               type="button"
               className="pill-btn is-primary"
-              data-tip="推进到下一步 (→)"
+              data-tip="下一步 (→)"
               style={{ height: 32, padding: "0 12px", fontSize: 12 }}
               onClick={onNext}
             >
@@ -194,7 +194,7 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
           <button
             type="button"
             className="icon-btn"
-            data-tip="退出推演 (Esc)"
+            data-tip="关闭 (Esc)"
             style={{ width: 30, height: 30 }}
             onClick={onClose}
           >

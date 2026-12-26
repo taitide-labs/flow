@@ -1,6 +1,6 @@
 {
-  "x": 80,
-  "y": 980,
+  "x": -150,
+  "y": 1070,
   "slices": [
     {
       "id": "slice-sessions",
@@ -75,8 +75,7 @@
           "then": [
             "产生「会话已创建」事件",
             "左侧会话列表置顶新会话"
-          ],
-          "status": "approved"
+          ]
         }
       ],
       "domBindings": [
@@ -184,8 +183,7 @@
           "then": [
             "产生「用户消息已提交」事件",
             "待推理队列新增一条待处理任务"
-          ],
-          "status": "approved"
+          ]
         },
         {
           "id": "gwt-send-2",
@@ -197,8 +195,7 @@
           "then": [
             "产生带 steer=true 标记的事件",
             "在下一步推理前注入上下文"
-          ],
-          "status": "proposed"
+          ]
         }
       ],
       "domBindings": [
@@ -290,8 +287,7 @@
           "then": [
             "下发「产出推理动作」命令并产生「变更补丁已提议」",
             "执行轮次暂停等待审批"
-          ],
-          "status": "approved"
+          ]
         }
       ],
       "domBindings": [],
@@ -648,8 +644,7 @@
           "then": [
             "产生「补丁已应用」事件",
             "右侧差异面板状态切换为已应用"
-          ],
-          "status": "proposed"
+          ]
         }
       ],
       "domBindings": [
@@ -890,5 +885,24 @@
       "kind": "projects",
       "label": "反馈重推"
     }
-  ]
+  ],
+  "hotspots": [
+    {
+      "id": "hs-steer",
+      "sliceId": "slice-prompt",
+      "targetNodeId": "cmd-send-message",
+      "title": "运行中插话策略",
+      "question": "智能体正在执行沙箱工具时，用户再次点击「发送」是排队注入下一步，还是立刻中断当前工具？",
+      "severity": "decision"
+    },
+    {
+      "id": "hs-autoverify",
+      "sliceId": "slice-approval",
+      "targetNodeId": "cmd-approve-diff",
+      "title": "批准后是否自动复测",
+      "question": "点击「批准并应用」落盘代码补丁后，是否默认在右侧终端自动重跑受影响的单元测试？",
+      "severity": "risk"
+    }
+  ],
+  "scale": 1.55
 }

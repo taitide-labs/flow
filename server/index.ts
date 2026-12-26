@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ServerWebSocket } from "bun";
 import type { FlowWorkspace } from "../shared/types";
-import { buildAgentContextMarkdown, FLOW_DIR, loadWorkspace, saveWorkspace } from "./store";
+import { buildFeedbackMarkdown, FLOW_DIR, loadWorkspace, saveWorkspace } from "./store";
 
 const PORT = Number(process.env.FLOW_PORT || 4170);
 const clients = new Set<ServerWebSocket<unknown>>();
@@ -95,11 +95,18 @@ const server = Bun.serve({
       }
     }
 
-    if (url.pathname === "/api/context" && req.method === "GET") {
+    if ((url.pathname === "/api/feedback" || url.pathname === "/api/context") && req.method === "GET") {
       try {
         const workspace = await loadWorkspace();
-        const markdown = buildAgentContextMarkdown(workspace);
-        return Response.json({ markdown, openComments: workspace.comments.filter((c) => c.status === "open").length }, { headers: corsHeaders });
+        const markdown = buildFeedbackMarkdown(workspace);
+        return Response.json(
+          {
+            markdown,
+            filePath: ".flow/feedback.md",
+            openComments: workspace.comments.filter((c) => c.status === "open").length,
+          },
+          { headers: corsHeaders },
+        );
       } catch (err) {
         return Response.json({ error: String(err) }, { status: 500, headers: corsHeaders });
       }

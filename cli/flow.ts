@@ -71,7 +71,7 @@ Commands:
       readJson<GlossaryTerm[]>("glossary.json"),
     ]);
     const openComments = comments.filter((c) => c.status === "open");
-    const proposedGwt = model.nodes.flatMap((n) => n.gwt).filter((g) => g.status === "proposed");
+    const hotspots = model.hotspots?.length ?? 0;
     const summary = {
       project: project.name,
       screens: project.screens.map((s) => ({ id: s.id, title: s.title, breakpoint: s.breakpoint, file: s.file })),
@@ -82,8 +82,8 @@ Commands:
         readModels: model.nodes.filter((n) => n.kind === "read_model").length,
         automations: model.nodes.filter((n) => n.kind === "automation").length,
       },
+      hotspots,
       openComments: openComments.length,
-      proposedGwt: proposedGwt.length,
       glossaryTerms: glossary.length,
     };
     if (asJson) {
@@ -93,9 +93,9 @@ Commands:
     console.log(`Flow Workspace: ${summary.project}`);
     console.log(`  Screens: ${summary.screens.map((s) => `${s.id} (${s.breakpoint})`).join(", ")}`);
     console.log(
-      `  Event Model: ${summary.slices} slices · ${summary.nodes.commands} commands · ${summary.nodes.events} events · ${summary.nodes.readModels} read models · ${summary.nodes.automations} automations`,
+      `  Event Model: ${summary.slices} slices · ${summary.nodes.commands} commands · ${summary.nodes.events} events · ${summary.nodes.readModels} read models · ${summary.nodes.automations} automations · ${summary.hotspots} hotspots`,
     );
-    console.log(`  Open Decisions/Comments: ${summary.openComments} · Proposed GWTs: ${summary.proposedGwt} · Glossary: ${summary.glossaryTerms} terms`);
+    console.log(`  Open Review Comments: ${summary.openComments} · Glossary: ${summary.glossaryTerms} terms`);
     return;
   }
 

@@ -63,7 +63,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: "act-xray",
         group: "操作",
-        title: "切换 DOM ↔ 事件流透视（X-Ray）",
+        title: "流程透视",
         shortcut: "X",
         icon: <Eye size={14} />,
         onRun: () => {
@@ -74,7 +74,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: "act-design",
         group: "操作",
-        title: "打开统一设计系统面板",
+        title: "设计规范",
         icon: <Palette size={14} />,
         onRun: () => {
           onOpenDesignSystem();
@@ -84,7 +84,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: "act-agent",
         group: "操作",
-        title: "打开 Agent 同步桥接与决策包",
+        title: "导出反馈",
         icon: <Sparkles size={14} />,
         onRun: () => {
           onOpenAgentSync();
@@ -94,7 +94,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: "act-theme",
         group: "操作",
-        title: "切换画布浅色 / 深色主题",
+        title: "切换画布主题",
         icon: <Sparkles size={14} />,
         onRun: () => {
           onToggleTheme();
@@ -209,7 +209,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索页面、命令、事件、批注、术语或快捷操作..."
+            placeholder="搜索页面、事件、批注或术语..."
             style={{
               flex: 1,
               border: "none",

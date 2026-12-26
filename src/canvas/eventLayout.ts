@@ -25,6 +25,7 @@ export interface StreamLane {
 export interface EventBoardLayout {
   width: number;
   height: number;
+  scale: number;
   laneY: {
     automation: number;
     command: number;
@@ -66,6 +67,21 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   const orderedSlices = [...model.slices].sort((a, b) => a.order - b.order);
   const originX = model.x;
   const originY = model.y;
+  const scale = Math.min(1.85, Math.max(0.65, model.scale ?? 1));
+
+  // 按当前独立拉伸比例计算卡宽与间距，保证连线坐标与视觉完全一致、绝不重叠
+  const cardW = Math.round(CARD_W * scale);
+  const cardH = Math.round(CARD_H * scale);
+  const cardGapX = Math.round(CARD_GAP_X * scale);
+  const slicePadX = Math.round(SLICE_PAD_X * scale);
+  const sliceGapX = Math.round(SLICE_GAP_X * scale);
+  const boardHeaderH = Math.round(BOARD_HEADER_H * scale);
+  const laneLabelW = Math.round(LANE_LABEL_W * scale);
+  const boardPadRight = Math.round(BOARD_PAD_RIGHT * scale);
+  const laneHAuto = Math.round(LANE_H_AUTOMATION * scale);
+  const laneHCmd = Math.round(LANE_H_COMMAND * scale);
+  const laneHRm = Math.round(LANE_H_READ_MODEL * scale);
+  const streamH = Math.round(STREAM_H * scale);
 
   // 收集底层领域事件的有序事件流泳道
   const streamNames: string[] = [];
@@ -77,16 +93,16 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   if (streamNames.length === 0) streamNames.push("核心事件流");
 
   const laneY = {
-    automation: originY + BOARD_HEADER_H,
-    command: originY + BOARD_HEADER_H + LANE_H_AUTOMATION,
-    read_model: originY + BOARD_HEADER_H + LANE_H_AUTOMATION + LANE_H_COMMAND,
-    eventsStart: originY + BOARD_HEADER_H + LANE_H_AUTOMATION + LANE_H_COMMAND + LANE_H_READ_MODEL,
+    automation: originY + boardHeaderH,
+    command: originY + boardHeaderH + laneHAuto,
+    read_model: originY + boardHeaderH + laneHAuto + laneHCmd,
+    eventsStart: originY + boardHeaderH + laneHAuto + laneHCmd + laneHRm,
   };
 
   const eventStreams: StreamLane[] = streamNames.map((name, idx) => ({
     name,
-    y: laneY.eventsStart + idx * STREAM_H,
-    height: STREAM_H,
+    y: laneY.eventsStart + idx * streamH,
+    height: streamH,
   }));
 
   const streamIndexByName: Record<string, number> = {};
@@ -95,17 +111,17 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   });
 
   const totalHeight =
-    BOARD_HEADER_H +
-    LANE_H_AUTOMATION +
-    LANE_H_COMMAND +
-    LANE_H_READ_MODEL +
-    eventStreams.length * STREAM_H +
-    12;
+    boardHeaderH +
+    laneHAuto +
+    laneHCmd +
+    laneHRm +
+    eventStreams.length * streamH +
+    Math.round(12 * scale);
 
   const slices: Record<string, SliceBox> = {};
   const nodes: Record<string, NodeBox> = {};
 
-  let cursorX = originX + LANE_LABEL_W;
+  let cursorX = originX + laneLabelW;
 
   for (const slice of orderedSlices) {
     const sliceNodes = model.nodes.filter((n) => n.sliceId === slice.id);
@@ -125,7 +141,7 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
     );
     const maxCols = Math.max(1, automations.length, commands.length, readModels.length, maxStreamCols);
 
-    const sliceW = SLICE_PAD_X * 2 + maxCols * CARD_W + (maxCols - 1) * CARD_GAP_X;
+    const sliceW = slicePadX * 2 + maxCols * cardW + (maxCols - 1) * cardGapX;
     slices[slice.id] = {
       sliceId: slice.id,
       x: cursorX,
@@ -136,40 +152,41 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
 
     const placeRow = (items: EventNode[], topY: number, laneH: number) => {
       if (items.length === 0) return;
-      const rowW = items.length * CARD_W + Math.max(0, items.length - 1) * CARD_GAP_X;
+      const rowW = items.length * cardW + Math.max(0, items.length - 1) * cardGapX;
       const startX = cursorX + (sliceW - rowW) / 2;
-      const y = topY + (laneH - CARD_H) / 2;
+      const y = topY + (laneH - cardH) / 2;
       items.forEach((node, idx) => {
         nodes[node.id] = {
           node,
-          x: startX + idx * (CARD_W + CARD_GAP_X),
+          x: startX + idx * (cardW + cardGapX),
           y,
-          width: CARD_W,
-          height: CARD_H,
+          width: cardW,
+          height: cardH,
         };
       });
     };
 
-    placeRow(automations, laneY.automation, LANE_H_AUTOMATION);
-    placeRow(commands, laneY.command, LANE_H_COMMAND);
-    placeRow(readModels, laneY.read_model, LANE_H_READ_MODEL);
+    placeRow(automations, laneY.automation, laneHAuto);
+    placeRow(commands, laneY.command, laneHCmd);
+    placeRow(readModels, laneY.read_model, laneHRm);
 
     for (const [sName, evList] of Object.entries(eventsByStream)) {
       const sIdx = streamIndexByName[sName] ?? 0;
-      placeRow(evList, laneY.eventsStart + sIdx * STREAM_H, STREAM_H);
+      placeRow(evList, laneY.eventsStart + sIdx * streamH, streamH);
     }
 
-    cursorX += sliceW + SLICE_GAP_X;
+    cursorX += sliceW + sliceGapX;
   }
 
   return {
-    width: Math.max(680, cursorX - originX - SLICE_GAP_X + BOARD_PAD_RIGHT),
+    width: Math.max(Math.round(680 * scale), cursorX - originX - sliceGapX + boardPadRight),
     height: totalHeight,
+    scale,
     laneY,
     laneHeight: {
-      automation: LANE_H_AUTOMATION,
-      command: LANE_H_COMMAND,
-      read_model: LANE_H_READ_MODEL,
+      automation: laneHAuto,
+      command: laneHCmd,
+      read_model: laneHRm,
     },
     eventStreams,
     slices,
@@ -231,10 +248,10 @@ export interface WalkthroughStep {
 }
 
 const KIND_BADGE: Record<EventNodeKind, string> = {
-  command: "命令 · Command",
-  event: "领域事件 · Event",
-  read_model: "视图投影 · Read Model",
-  automation: "自动化 · Automation",
+  command: "命令",
+  event: "领域事件",
+  read_model: "视图",
+  automation: "自动化",
 };
 
 /**

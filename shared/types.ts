@@ -112,7 +112,15 @@ export interface GwtSpec {
   given: string[];
   when: string;
   then: string[];
-  status: "proposed" | "approved" | "rejected";
+}
+
+export interface EventHotspot {
+  id: string;
+  sliceId: string;
+  targetNodeId: string;
+  title: string;
+  question: string;
+  severity: "decision" | "risk" | "question";
 }
 
 export interface DomBinding {
@@ -154,9 +162,11 @@ export interface EventEdge {
 export interface EventModel {
   x: number;
   y: number;
+  scale?: number;
   slices: EventSlice[];
   nodes: EventNode[];
   edges: EventEdge[];
+  hotspots?: EventHotspot[];
 }
 
 export type CommentCategory = "decision" | "change" | "question";
@@ -172,16 +182,16 @@ export interface CommentMessage {
 
 export interface FlowComment {
   id: string;
-  targetType: "dom" | "event_node" | "screen";
+  targetType: "dom" | "event_node" | "hotspot" | "design_system" | "screen";
   screenId?: string;
   flowId?: string;
   selector?: string;
   elementTag?: string;
   elementText?: string;
-  /** Anchor position within screen viewport when element rect isn't resolved yet (0..1) */
   anchorX?: number;
   anchorY?: number;
   eventNodeId?: string;
+  hotspotId?: string;
   category: CommentCategory;
   status: CommentStatus;
   messages: CommentMessage[];

@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import {
-  Code2,
   Expand,
   Globe,
   Laptop,
   MessageSquarePlus,
   Monitor,
   MousePointerClick,
+  Play,
   ScanEye,
   Smartphone,
   Tablet,
@@ -40,7 +40,7 @@ interface ScreenFrameProps {
   highlightedFlowIds: string[];
   flowRects: Record<string, IframeDomRect>;
   selectorRects: Record<string, IframeDomRect>;
-  nodeNameByFlowId: Record<string, { title: string; kind: string }>;
+  nodeNameByFlowId: Record<string, { title: string; kind: string; nodeId: string }>;
   onSelect: () => void;
   onDragStart: (e: React.PointerEvent) => void;
   onChangeBreakpoint: (bp: BreakpointId) => void;
@@ -48,7 +48,7 @@ interface ScreenFrameProps {
   onToggleCommentMode: () => void;
   onToggleXRay: () => void;
   onFocusScreen: () => void;
-  onOpenCodeEditor: () => void;
+  onTriggerWalkthrough: (nodeId: string) => void;
   onSelectComment: (commentId: string) => void;
   onRegisterIframe: (screenId: string, el: HTMLIFrameElement | null) => void;
 }
@@ -90,7 +90,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   onToggleCommentMode,
   onToggleXRay,
   onFocusScreen,
-  onOpenCodeEditor,
+  onTriggerWalkthrough,
   onSelectComment,
   onRegisterIframe,
 }) => {
@@ -238,7 +238,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               <button
                 key={bpId}
                 type="button"
-                data-tip={`${spec.label} (${spec.width}×${spec.height})`}
+                data-tip={`${spec.label} ${spec.width}×${spec.height}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChangeBreakpoint(bpId);
@@ -420,33 +420,44 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             />
           )}
 
-          {/* X-Ray 透视标签 */}
+          {/* X-Ray 透视标签（命令标签可直接点击启动分步推演，与普通页面交互完全解耦！） */}
           {xray &&
             Object.entries(flowRects).map(([flowId, rect]) => {
               const binding = nodeNameByFlowId[flowId];
               if (!binding || !rect.visible) return null;
               const isCmd = binding.kind === "command";
               return (
-                <div
+                <button
                   key={flowId}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onTriggerWalkthrough(binding.nodeId);
+                  }}
                   style={{
                     position: "absolute",
-                    left: Math.max(4, Math.min(bp.width - 110, rect.x)),
-                    top: Math.max(4, rect.y - 20),
-                    pointerEvents: "none",
-                    padding: "2px 6px",
+                    left: Math.max(4, Math.min(bp.width - 118, rect.x)),
+                    top: Math.max(4, rect.y - 22),
+                    pointerEvents: "auto",
+                    border: "none",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    padding: "2px 7px",
                     borderRadius: 5,
                     fontSize: 10,
                     fontWeight: 600,
                     background: isCmd ? "var(--em-cmd-accent)" : "var(--em-rm-accent)",
                     color: "#fff",
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.18)",
+                    boxShadow: "0 2px 6px rgba(0,0,0,0.2)",
                     whiteSpace: "nowrap",
-                    zIndex: 8,
+                    zIndex: 10,
                   }}
                 >
-                  {binding.title}
-                </div>
+                  {isCmd && <Play size={9} />}
+                  <span>{binding.title}</span>
+                </button>
               );
             })}
 
@@ -569,7 +580,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${isInteractive ? "is-brand" : ""}`}
-            data-tip="页面交互与滚动 (I / 双击)"
+            data-tip="页面交互 (I)"
             data-tip-side="right"
             onClick={onToggleInteract}
           >
@@ -578,7 +589,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${tool === "comment" ? "is-brand" : ""}`}
-            data-tip="悬停元素添加批注 (C)"
+            data-tip="批注 (C)"
             data-tip-side="right"
             onClick={onToggleCommentMode}
           >
@@ -587,7 +598,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className={`icon-btn ${xray ? "is-brand" : ""}`}
-            data-tip="透视 DOM ↔ 事件流连线 (X)"
+            data-tip="流程透视 (X)"
             data-tip-side="right"
             onClick={onToggleXRay}
           >
@@ -596,20 +607,11 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           <button
             type="button"
             className="icon-btn"
-            data-tip="聚焦此页面 (⇧2)"
+            data-tip="聚焦页面 (⇧2)"
             data-tip-side="right"
             onClick={onFocusScreen}
           >
             <Expand size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            data-tip="编辑语义 HTML 源码"
-            data-tip-side="right"
-            onClick={onOpenCodeEditor}
-          >
-            <Code2 size={16} />
           </button>
         </div>
       )}

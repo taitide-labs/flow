@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
+  FileOutput,
   Hand,
   MessageSquare,
   MessageSquarePlus,
@@ -8,39 +9,31 @@ import {
   MousePointer2,
   MousePointerClick,
   Palette,
-  Plus,
-  Redo2,
   ScanEye,
   Search,
   Sun,
-  Terminal,
-  Undo2,
 } from "lucide-react";
 import {
   BREAKPOINTS,
   type BreakpointId,
   type CommentCategory,
-  type DesignTokens,
+  type EventHotspot,
   type EventNode,
-  type EventNodeKind,
   type FlowComment,
-  type FlowScreen,
-  type GlossaryTerm,
   type HoveredDomInfo,
   type IframeDomRect,
 } from "@shared/types";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { buildWalkthroughSteps, collectCausalSubgraph, computeEventBoardLayout, type WalkthroughStep } from "@/canvas/eventLayout";
 import { ScreenFrame, SCREEN_CHROME_HEIGHT, SCREEN_HEADER_HEIGHT, type CanvasTool } from "@/components/ScreenFrame";
-import { EventModelBoard } from "@/components/EventModelBoard";
+import { EventModelBoard, type ResizeCorner } from "@/components/EventModelBoard";
 import { CausalWires } from "@/components/CausalWires";
 import { DesignSystemCard } from "@/components/DesignSystemCard";
 import { EventNodeInspector } from "@/components/EventNodeInspector";
-import { CommentDrawer } from "@/components/CommentDrawer";
+import { CommentDrawer, type CommentDraftAnchor } from "@/components/CommentDrawer";
 import { GlossaryDrawer } from "@/components/GlossaryDrawer";
 import { CommandPalette } from "@/components/CommandPalette";
 import { AgentSyncModal } from "@/components/AgentSyncModal";
-import { CodeEditorModal } from "@/components/CodeEditorModal";
 import { WalkthroughDock } from "@/components/WalkthroughDock";
 
 type CanvasLayer = "all" | "screens" | "model";
@@ -59,11 +52,11 @@ interface ToastState {
 const EMPTY_COMMENTS: FlowComment[] = [];
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_RECTS: Record<string, IframeDomRect> = {};
-const EMPTY_FLOW_MAP: Record<string, { title: string; kind: string }> = {};
+const EMPTY_FLOW_MAP: Record<string, { title: string; kind: string; nodeId: string }> = {};
 const EMPTY_NODE_SET = new Set<string>();
 
 export function App() {
-  const { workspace, syncStatus, lastSyncSource, canUndo, canRedo, updateWorkspace, undo, redo } = useWorkspace();
+  const { workspace, syncStatus, lastSyncSource, updateWorkspace, undo } = useWorkspace();
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tool, setTool] = useState<CanvasTool>("select");
@@ -75,6 +68,7 @@ export function App() {
   const hasFittedInitialRef = useRef(false);
 
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null);
+  const [selectedBoard, setSelectedBoard] = useState(false);
   const [interactiveScreenId, setInteractiveScreenId] = useState<string | null>(null);
   const [selectedEventNodeId, setSelectedEventNodeId] = useState<string | null>(null);
   const [hoveredEventNodeId, setHoveredEventNodeId] = useState<string | null>(null);
@@ -86,15 +80,12 @@ export function App() {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [designOpen, setDesignOpen] = useState(false);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
-  const [draftCommentAnchor, setDraftCommentAnchor] = useState<
-    HoveredDomInfo | { eventNodeId: string; title: string } | null
-  >(null);
+  const [draftCommentAnchor, setDraftCommentAnchor] = useState<CommentDraftAnchor | null>(null);
 
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [glossarySearch, setGlossarySearch] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [agentModalOpen, setAgentModalOpen] = useState(false);
-  const [codeEditorScreenId, setCodeEditorScreenId] = useState<string | null>(null);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
 
   const [walkthroughSteps, setWalkthroughSteps] = useState<WalkthroughStep[] | null>(null);
@@ -133,7 +124,7 @@ export function App() {
 
   useEffect(() => {
     if (lastSyncSource === "fs") {
-      showToast("已同步外部 Agent 对 .flow/ 的修改");
+      showToast("已同步更新");
     }
   }, [lastSyncSource, workspace?.project.updatedAt, showToast]);
 
@@ -170,34 +161,49 @@ export function App() {
     setViewport({ x, y, zoom });
   }, []);
 
-  const zoomToFitAll = useCallback(() => {
-    if (!workspace || !boardLayout) return;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
+  const zoomToLayer = useCallback(
+    (targetLayer: CanvasLayer) => {
+      if (!workspace || !boardLayout) return;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
 
-    if (layer !== "model") {
-      for (const s of workspace.screens) {
-        const bp = BREAKPOINTS[s.breakpoint];
-        minX = Math.min(minX, s.x);
-        minY = Math.min(minY, s.y);
-        maxX = Math.max(maxX, s.x + bp.width);
-        maxY = Math.max(maxY, s.y + bp.height + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[s.deviceChrome]);
+      if (targetLayer !== "model") {
+        for (const s of workspace.screens) {
+          const bp = BREAKPOINTS[s.breakpoint];
+          minX = Math.min(minX, s.x);
+          minY = Math.min(minY, s.y);
+          maxX = Math.max(maxX, s.x + bp.width);
+          maxY = Math.max(maxY, s.y + bp.height + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[s.deviceChrome]);
+        }
       }
-    }
 
-    if (layer !== "screens") {
-      minX = Math.min(minX, workspace.model.x);
-      minY = Math.min(minY, workspace.model.y - 40);
-      maxX = Math.max(maxX, workspace.model.x + boardLayout.width);
-      maxY = Math.max(maxY, workspace.model.y + boardLayout.height);
-    }
+      if (targetLayer !== "screens") {
+        minX = Math.min(minX, workspace.model.x);
+        minY = Math.min(minY, workspace.model.y - 40);
+        maxX = Math.max(maxX, workspace.model.x + boardLayout.width);
+        maxY = Math.max(maxY, workspace.model.y + boardLayout.height);
+      }
 
-    if (Number.isFinite(minX)) {
-      zoomToBounds(minX, minY, maxX, maxY, 76);
-    }
-  }, [workspace, boardLayout, layer, zoomToBounds]);
+      if (Number.isFinite(minX)) {
+        zoomToBounds(minX, minY, maxX, maxY, 76);
+      }
+    },
+    [workspace, boardLayout, zoomToBounds],
+  );
+
+  const zoomToFitAll = useCallback(() => {
+    zoomToLayer(layer);
+  }, [zoomToLayer, layer]);
+
+  const handleSwitchLayer = useCallback(
+    (nextLayer: CanvasLayer) => {
+      setLayer(nextLayer);
+      zoomToLayer(nextLayer);
+    },
+    [zoomToLayer],
+  );
 
   useEffect(() => {
     if (workspace && boardLayout && !hasFittedInitialRef.current) {
@@ -217,6 +223,18 @@ export function App() {
     [workspace, zoomToBounds],
   );
 
+  const zoomToEventBoard = useCallback(() => {
+    if (!workspace || !boardLayout) return;
+    zoomToBounds(
+      workspace.model.x,
+      workspace.model.y - 40,
+      workspace.model.x + boardLayout.width,
+      workspace.model.y + boardLayout.height,
+      72,
+    );
+  }, [workspace, boardLayout, zoomToBounds]);
+
+  // 显式触发事件流分步推演（仅从事件建模「▶ 推演」、节点详情或 X-Ray 命令标签触发，不与页面交互冲突！）
   const startWalkthrough = useCallback(
     (seedNodeId: string) => {
       if (!workspace) return;
@@ -233,7 +251,6 @@ export function App() {
     [workspace],
   );
 
-  // 可选自动步进播放（默认手动控制，不会一闪而过！）
   useEffect(() => {
     if (!walkthroughAutoPlay || !walkthroughSteps) return;
     const timer = setInterval(() => {
@@ -259,7 +276,8 @@ export function App() {
     return map;
   }, [workspace?.comments]);
 
-  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、交互触发、以及转发来的双指缩放！）
+  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、双指缩放转发）
+  // 注意：页面交互模式下点击按钮纯粹运行 HTML 原型本身，不再抢占触发推演弹窗！
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
@@ -285,8 +303,6 @@ export function App() {
         setDesignOpen(false);
         setSelectedEventNodeId(null);
         setActiveCommentId(null);
-      } else if (msg.type === "flow:trigger" && typeof msg.commandId === "string") {
-        startWalkthrough(msg.commandId);
       } else if (msg.type === "flow:wheelZoom" && typeof msg.screenId === "string") {
         const iframe = iframeMapRef.current[msg.screenId];
         const canvasEl = canvasRef.current;
@@ -302,7 +318,7 @@ export function App() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [startWalkthrough, applyCursorZoom]);
+  }, [applyCursorZoom]);
 
   const walkthroughState = useMemo(() => {
     if (!walkthroughSteps || walkthroughSteps.length === 0) return null;
@@ -316,13 +332,7 @@ export function App() {
       walkthroughSteps[i].nodeIds.forEach((id) => visitedNodeIds.add(id));
       walkthroughSteps[i].edgeIds.forEach((id) => visitedEdgeIds.add(id));
     }
-    return {
-      current,
-      currentNodeIds,
-      currentEdgeIds,
-      visitedNodeIds,
-      visitedEdgeIds,
-    };
+    return { current, currentNodeIds, currentEdgeIds, visitedNodeIds, visitedEdgeIds };
   }, [walkthroughSteps, walkthroughIndex]);
 
   const activeSubgraph = useMemo(() => {
@@ -381,7 +391,6 @@ export function App() {
 
   const isCanvasReady = Boolean(workspace && boardLayout);
 
-  // 双指缩放 & 触控板平移（任何模式下双指缩放始终可用，绝不会被选中或交互态拦截！）
   useEffect(() => {
     const el = canvasRef.current;
     if (!el || !isCanvasReady) return;
@@ -394,7 +403,6 @@ export function App() {
         return;
       }
 
-      // 仅非缩放滚轮在页面交互模式下放行给内部滚动
       if (tool === "interact" || interactiveScreenId) {
         return;
       }
@@ -443,7 +451,6 @@ export function App() {
     };
   }, [isCanvasReady, tool, interactiveScreenId, applyCursorZoom]);
 
-  // 全局快捷键
   useEffect(() => {
     const isTyping = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
@@ -457,17 +464,9 @@ export function App() {
         setPaletteOpen((v) => !v);
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        if (isTyping(e.target)) return;
-        e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-        return;
-      }
       if (e.key === "Escape") {
         setPaletteOpen(false);
-        setAgentModalOpen(false);
-        setCodeEditorScreenId(null);
+        setFeedbackModalOpen(false);
         setZoomMenuOpen(false);
         setSelectedEventNodeId(null);
         setInteractiveScreenId(null);
@@ -521,6 +520,7 @@ export function App() {
       } else if (e.shiftKey && e.key === "@") {
         e.preventDefault();
         if (selectedScreenId) zoomToScreen(selectedScreenId);
+        else if (selectedBoard) zoomToEventBoard();
       } else if (e.shiftKey && e.key === ")") {
         e.preventDefault();
         setViewport((v) => ({ ...v, zoom: 1 }));
@@ -541,7 +541,7 @@ export function App() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [tool, undo, redo, zoomToFitAll, zoomToScreen, selectedScreenId, walkthroughSteps]);
+  }, [tool, zoomToFitAll, zoomToScreen, zoomToEventBoard, selectedScreenId, selectedBoard, walkthroughSteps]);
 
   const startCanvasPan = (e: React.PointerEvent) => {
     const startX = e.clientX;
@@ -574,14 +574,10 @@ export function App() {
     const z = viewport.zoom;
     let moved = false;
 
-    const computePos = (mv: PointerEvent) => {
-      const rawX = origX + (mv.clientX - startX) / z;
-      const rawY = origY + (mv.clientY - startY) / z;
-      return {
-        nx: Math.round(rawX / 10) * 10,
-        ny: Math.round(rawY / 10) * 10,
-      };
-    };
+    const computePos = (mv: PointerEvent) => ({
+      nx: Math.round((origX + (mv.clientX - startX) / z) / 10) * 10,
+      ny: Math.round((origY + (mv.clientY - startY) / z) / 10) * 10,
+    });
 
     const onMove = (mv: PointerEvent) => {
       if (!moved && Math.hypot(mv.clientX - startX, mv.clientY - startY) < 4) return;
@@ -601,101 +597,133 @@ export function App() {
     window.addEventListener("pointerup", onUp);
   };
 
-  const handleAddScreen = () => {
-    if (!workspace) return;
-    const maxRight = workspace.screens.reduce((acc, s) => Math.max(acc, s.x + BREAKPOINTS[s.breakpoint].width), 80);
-    const idx = workspace.screens.length + 1;
-    const id = `screen-${Date.now().toString(36)}`;
-    const newScreen: FlowScreen = {
-      id,
-      title: `子页面 ${idx}`,
-      route: `/page-${idx}`,
-      file: `screens/${id}.html`,
-      breakpoint: "desktop",
-      deviceChrome: "desktop",
-      shell: "shared",
-      x: maxRight + 80,
-      y: 80,
-      html: `<div style="padding:36px;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:16px;">
-  <span class="fl-badge fl-badge-accent">新建页面</span>
-  <h1 style="margin:0;font-size:24px;letter-spacing:-0.02em;">未命名页面</h1>
-  <p style="margin:0;color:var(--fl-muted);">让外部 Agent 直接编辑 <code>.flow/screens/${id}.html</code>，或点击右侧代码图标编写语义 HTML。</p>
-  <div style="display:flex;gap:8px;">
-    <button class="fl-btn fl-btn-primary" data-flow-id="${id}.primary">主操作</button>
-    <button class="fl-btn">次操作</button>
-  </div>
-</div>`,
+  const startBoardResize = (e: React.PointerEvent, corner: ResizeCorner) => {
+    if (!workspace || !boardLayout) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origScale = workspace.model.scale ?? 1;
+    const origWidth = boardLayout.width;
+    const origHeight = boardLayout.height;
+    const origX = workspace.model.x;
+    const origY = workspace.model.y;
+    const z = viewport.zoom;
+    const isLeft = corner === "nw" || corner === "sw";
+    const isTop = corner === "nw" || corner === "ne";
+
+    const computeNext = (mv: PointerEvent) => {
+      const dxWorld = ((mv.clientX - startX) / z) * (isLeft ? -1 : 1);
+      const dyWorld = ((mv.clientY - startY) / z) * (isTop ? -1 : 1);
+      // 综合水平与垂直拖拽增量，平滑等比缩放画板
+      const ratioX = (origWidth + dxWorld) / Math.max(300, origWidth);
+      const ratioY = (origHeight + dyWorld) / Math.max(240, origHeight);
+      const dominantRatio = Math.abs(ratioX - 1) >= Math.abs(ratioY - 1) ? ratioX : ratioY;
+      const nextScale = Math.round(Math.min(1.85, Math.max(0.65, origScale * dominantRatio)) * 100) / 100;
+      const factor = nextScale / origScale;
+      const nextX = isLeft ? Math.round((origX + origWidth * (1 - factor)) / 10) * 10 : origX;
+      const nextY = isTop ? Math.round((origY + origHeight * (1 - factor)) / 10) * 10 : origY;
+      return { nextScale, nextX, nextY };
     };
-    updateWorkspace((prev) => ({ ...prev, screens: [...prev.screens, newScreen] }));
-    setSelectedScreenId(id);
-    showToast(`已新建「${newScreen.title}」`);
+
+    const onMove = (mv: PointerEvent) => {
+      const { nextScale, nextX, nextY } = computeNext(mv);
+      updateWorkspace(
+        (prev) => ({ ...prev, model: { ...prev.model, scale: nextScale, x: nextX, y: nextY } }),
+        { recordHistory: false },
+      );
+    };
+    const onUp = (mv: PointerEvent) => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      const { nextScale, nextX, nextY } = computeNext(mv);
+      updateWorkspace(
+        (prev) => ({ ...prev, model: { ...prev.model, scale: nextScale, x: nextX, y: nextY } }),
+        { recordHistory: true },
+      );
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
   };
 
-  const handleAddEventNode = (sliceId: string, kind: EventNodeKind) => {
-    const id = `${kind}-${Date.now().toString(36)}`;
-    const nextNode: EventNode = {
-      id,
-      sliceId,
-      kind,
-      title: kind === "command" ? "新命令" : kind === "event" ? "新领域事件" : kind === "read_model" ? "新视图投影" : "新自动化",
-      summary: "补充业务意图、数据结构与 Given / When / Then 验收条件。",
-      fields: [{ name: "id", type: "uuid", required: true }],
-      gwt: [],
-      domBindings: [],
-      terms: [],
-    };
-    updateWorkspace((prev) => ({
-      ...prev,
-      model: { ...prev.model, nodes: [...prev.model.nodes, nextNode] },
-    }));
-    setSelectedEventNodeId(id);
-    setCommentsOpen(false);
+  const openCommentDraft = (anchor: CommentDraftAnchor) => {
+    setDraftCommentAnchor(anchor);
+    setCommentsOpen(true);
     setDesignOpen(false);
+    setSelectedEventNodeId(null);
+    setActiveCommentId(null);
   };
 
   const handleCreateComment = (category: CommentCategory, body: string) => {
     if (!draftCommentAnchor) return;
     const now = new Date().toISOString();
     const id = `cmt-${Date.now().toString(36)}`;
-    const newComment: FlowComment =
-      "eventNodeId" in draftCommentAnchor
-        ? {
-            id,
-            targetType: "event_node",
-            eventNodeId: draftCommentAnchor.eventNodeId,
-            category,
-            status: "open",
-            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
-            createdAt: now,
-            updatedAt: now,
-          }
-        : {
-            id,
-            targetType: "dom",
-            screenId: draftCommentAnchor.screenId,
-            flowId: draftCommentAnchor.flowId,
-            selector: draftCommentAnchor.selector,
-            elementTag: draftCommentAnchor.tag,
-            elementText: draftCommentAnchor.text,
-            category,
-            status: "open",
-            messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
-            createdAt: now,
-            updatedAt: now,
-          };
+    let newComment: FlowComment;
+
+    if ("kind" in draftCommentAnchor) {
+      if (draftCommentAnchor.kind === "hotspot") {
+        newComment = {
+          id,
+          targetType: "hotspot",
+          hotspotId: draftCommentAnchor.hotspot.id,
+          eventNodeId: draftCommentAnchor.hotspot.targetNodeId,
+          category,
+          status: "open",
+          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          createdAt: now,
+          updatedAt: now,
+        };
+      } else if (draftCommentAnchor.kind === "design_system") {
+        newComment = {
+          id,
+          targetType: "design_system",
+          category,
+          status: "open",
+          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          createdAt: now,
+          updatedAt: now,
+        };
+      } else {
+        newComment = {
+          id,
+          targetType: "event_node",
+          eventNodeId: draftCommentAnchor.eventNodeId,
+          category,
+          status: "open",
+          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+    } else {
+      newComment = {
+        id,
+        targetType: "dom",
+        screenId: draftCommentAnchor.screenId,
+        flowId: draftCommentAnchor.flowId,
+        selector: draftCommentAnchor.selector,
+        elementTag: draftCommentAnchor.tag,
+        elementText: draftCommentAnchor.text,
+        category,
+        status: "open",
+        messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
 
     updateWorkspace((prev) => ({ ...prev, comments: [newComment, ...prev.comments] }));
     setDraftCommentAnchor(null);
     setActiveCommentId(id);
     setTool("select");
-    showToast("已钉住批注并写入 .flow/comments.json");
+    showToast("已添加批注");
   };
 
   const focusDomBinding = (screenId: string, flowId: string) => {
     setSelectedScreenId(screenId);
     zoomToScreen(screenId);
-    const iframe = iframeMapRef.current[screenId];
-    iframe?.contentWindow?.postMessage({ type: "flow:scrollTo", selector: `[data-flow-id="${flowId}"]` }, "*");
+    iframeMapRef.current[screenId]?.contentWindow?.postMessage(
+      { type: "flow:scrollTo", selector: `[data-flow-id="${flowId}"]` },
+      "*",
+    );
   };
 
   const focusComment = (comment: FlowComment) => {
@@ -740,9 +768,6 @@ export function App() {
   const selectedEventNode = selectedEventNodeId
     ? workspace.model.nodes.find((n) => n.id === selectedEventNodeId) ?? null
     : null;
-  const codeEditorScreen = codeEditorScreenId
-    ? workspace.screens.find((s) => s.id === codeEditorScreenId) ?? null
-    : null;
 
   const dotStep = Math.max(12, 24 * viewport.zoom);
 
@@ -757,6 +782,7 @@ export function App() {
           return;
         }
         setSelectedScreenId(null);
+        setSelectedBoard(false);
         setSelectedEventNodeId(null);
         setInteractiveScreenId(null);
         setActiveCommentId(null);
@@ -774,7 +800,7 @@ export function App() {
         cursor: effectiveTool === "pan" ? "grab" : effectiveTool === "comment" ? "crosshair" : "default",
       }}
     >
-      {/* 无限画布世界层（极简主屏：仅呈现单一形态主界面 + 下方事件建模，不堆砌次要面板） */}
+      {/* 无限画布世界层：AI 只读投射的单一主屏 + 标准四层事件建模 */}
       <div
         style={{
           position: "absolute",
@@ -804,6 +830,7 @@ export function App() {
               nodeNameByFlowId={nodeNameByFlowIdByScreen[screen.id] ?? EMPTY_FLOW_MAP}
               onSelect={() => {
                 setSelectedScreenId(screen.id);
+                setSelectedBoard(false);
                 setSelectedEventNodeId(null);
               }}
               onDragStart={(e) =>
@@ -835,7 +862,7 @@ export function App() {
               }}
               onToggleXRay={() => setXray((v) => !v)}
               onFocusScreen={() => zoomToScreen(screen.id)}
-              onOpenCodeEditor={() => setCodeEditorScreenId(screen.id)}
+              onTriggerWalkthrough={startWalkthrough}
               onSelectComment={(cid) => {
                 const found = workspace.comments.find((c) => c.id === cid);
                 if (found) focusComment(found);
@@ -849,11 +876,18 @@ export function App() {
             model={workspace.model}
             layout={boardLayout}
             comments={workspace.comments}
+            isSelected={selectedBoard}
+            xray={xray}
+            isCommentMode={effectiveTool === "comment"}
             selectedNodeId={selectedEventNodeId}
             hoveredNodeId={hoveredEventNodeId}
             activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
             visitedNodeIds={activeSubgraph ? activeSubgraph.visitedNodeIds : null}
             pulsingNodeIds={walkthroughState ? walkthroughState.currentNodeIds : EMPTY_NODE_SET}
+            onSelectBoard={() => {
+              setSelectedBoard(true);
+              setSelectedScreenId(null);
+            }}
             onDragBoardStart={(e) =>
               startEntityDrag(e, workspace.model.x, workspace.model.y, (nx, ny, isFinal) => {
                 updateWorkspace(
@@ -862,14 +896,24 @@ export function App() {
                 );
               })
             }
+            onResizeBoardStart={startBoardResize}
+            onFocusBoard={zoomToEventBoard}
+            onToggleXRay={() => setXray((v) => !v)}
             onSelectNode={(nodeId) => {
+              setSelectedBoard(true);
+              setSelectedScreenId(null);
               setSelectedEventNodeId((cur) => (cur === nodeId ? null : nodeId));
               setCommentsOpen(false);
               setDesignOpen(false);
             }}
+            onCommentNode={(node: EventNode) => {
+              openCommentDraft({ kind: "event_node", eventNodeId: node.id, title: node.title });
+            }}
+            onSelectHotspot={(hotspot: EventHotspot) => {
+              openCommentDraft({ kind: "hotspot", hotspot });
+            }}
             onHoverNode={setHoveredEventNodeId}
             onStartWalkthrough={startWalkthrough}
-            onAddNode={handleAddEventNode}
           />
         )}
 
@@ -888,9 +932,9 @@ export function App() {
         )}
       </div>
 
-      {/* === 极简悬浮界面层 === */}
+      {/* === 极简评审界面层（AI 编写 · 人类评审） === */}
 
-      {/* 左上：项目名 + 实时同步灯 */}
+      {/* 左上：只读项目标识 + 实时同步灯 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -921,31 +965,18 @@ export function App() {
         >
           F
         </div>
-        <input
-          value={workspace.project.name}
-          onChange={(e) =>
-            updateWorkspace((prev) => ({ ...prev, project: { ...prev.project, name: e.target.value } }))
-          }
-          aria-label="项目名称"
-          style={{
-            border: "none",
-            background: "transparent",
-            fontSize: 13.5,
-            fontWeight: 600,
-            letterSpacing: "-0.015em",
-            color: "var(--ink)",
-            width: Math.max(96, workspace.project.name.length * 9),
-            maxWidth: 220,
-          }}
-        />
+        <span style={{ fontSize: 13.5, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--ink)" }}>
+          {workspace.project.name}
+        </span>
         <span
-          title={
+          data-tip={
             syncStatus === "synced"
-              ? "已与 .flow/ 实时同步"
+              ? "已同步"
               : syncStatus === "saving"
-                ? "正在写入 .flow/..."
-                : "正在重连本地同步服务..."
+                ? "同步中"
+                : "连接断开"
           }
+          data-tip-side="bottom"
           style={{
             width: 7,
             height: 7,
@@ -988,14 +1019,14 @@ export function App() {
             type="button"
             className={`pill-btn ${layer === tab.id ? "is-active" : ""}`}
             style={{ height: 32, padding: "0 13px", fontSize: 12.5 }}
-            onClick={() => setLayer(tab.id)}
+            onClick={() => handleSwitchLayer(tab.id)}
           >
             {tab.label}
           </button>
         ))}
       </div>
 
-      {/* 右上：按需展开的边缘能力（⌘K、设计系统、统一语言、批注、Agent 同步） */}
+      {/* 右上：按需参考面板 + 导出评审意见给 AI */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -1012,7 +1043,7 @@ export function App() {
           <button
             type="button"
             className="icon-btn"
-            data-tip="全局搜索与命令 (⌘K)"
+            data-tip="搜索 (⌘K)"
             data-tip-side="bottom"
             onClick={() => setPaletteOpen(true)}
           >
@@ -1021,7 +1052,7 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${designOpen ? "is-active" : ""}`}
-            data-tip="统一设计系统"
+            data-tip="设计规范"
             data-tip-side="bottom"
             onClick={() => {
               setDesignOpen((v) => !v);
@@ -1034,7 +1065,7 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${glossaryOpen ? "is-active" : ""}`}
-            data-tip="统一语言（领域词典）"
+            data-tip="领域词典"
             data-tip-side="bottom"
             onClick={() => {
               setGlossarySearch(null);
@@ -1046,7 +1077,7 @@ export function App() {
           <button
             type="button"
             className={`icon-btn ${commentsOpen ? "is-active" : ""}`}
-            data-tip="决策与批注列表"
+            data-tip="批注"
             data-tip-side="bottom"
             onClick={() => {
               setCommentsOpen((v) => !v);
@@ -1083,17 +1114,30 @@ export function App() {
         <button
           type="button"
           className="chrome-pill pill-btn is-primary"
-          data-tip="复制结构化上下文给外部 Agent"
+          data-tip="导出反馈"
           data-tip-side="bottom"
           style={{ height: 42, padding: "0 15px", fontSize: 12.5 }}
-          onClick={() => setAgentModalOpen(true)}
+          onClick={() => setFeedbackModalOpen(true)}
         >
-          <Terminal size={14} />
-          <span>Agent 同步</span>
+          <FileOutput size={14} />
+          <span>导出反馈</span>
+          {openCommentsCount > 0 && (
+            <span
+              className="tabular"
+              style={{
+                background: "rgba(255,255,255,0.2)",
+                padding: "1px 6px",
+                borderRadius: 999,
+                fontSize: 11,
+              }}
+            >
+              {openCommentsCount}
+            </span>
+          )}
         </button>
       </div>
 
-      {/* 右侧垂直纯图标工具条（每个按钮都配即时中文 Hover 提示） */}
+      {/* 右侧垂直工具条 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -1113,7 +1157,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "select" ? "is-active" : ""}`}
-          data-tip="选择与移动 (V)"
+          data-tip="选择 (V)"
           data-tip-side="left"
           onClick={() => {
             setTool("select");
@@ -1125,7 +1169,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "pan" ? "is-active" : ""}`}
-          data-tip="抓手平移画布 (H / 空格)"
+          data-tip="平移 (H)"
           data-tip-side="left"
           onClick={() => {
             setTool("pan");
@@ -1137,7 +1181,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "interact" ? "is-brand" : ""}`}
-          data-tip="页面交互与分步推演 (I)"
+          data-tip="页面交互 (I)"
           data-tip-side="left"
           onClick={() => setTool("interact")}
         >
@@ -1146,7 +1190,7 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${effectiveTool === "comment" ? "is-brand" : ""}`}
-          data-tip="悬停元素添加批注 (C)"
+          data-tip="批注 (C)"
           data-tip-side="left"
           onClick={() => {
             setInteractiveScreenId(null);
@@ -1161,24 +1205,15 @@ export function App() {
         <button
           type="button"
           className={`icon-btn ${xray ? "is-brand" : ""}`}
-          data-tip="透视 DOM ↔ 事件流连线 (X)"
+          data-tip="流程透视 (X)"
           data-tip-side="left"
           onClick={() => setXray((v) => !v)}
         >
           <ScanEye size={16} />
         </button>
-        <button
-          type="button"
-          className="icon-btn"
-          data-tip="新增子页面"
-          data-tip-side="left"
-          onClick={handleAddScreen}
-        >
-          <Plus size={16} />
-        </button>
       </div>
 
-      {/* 右下：撤销重做 · 缩放菜单 · 画布明暗 */}
+      {/* 右下：缩放 · 主题 */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -1191,34 +1226,11 @@ export function App() {
           zIndex: 50,
         }}
       >
-        <div className="chrome-pill" style={{ padding: 3, display: "flex", alignItems: "center", gap: 2 }}>
-          <button
-            type="button"
-            className="icon-btn"
-            style={{ width: 30, height: 30, opacity: canUndo ? 1 : 0.35 }}
-            disabled={!canUndo}
-            data-tip="撤销 (⌘Z)"
-            onClick={undo}
-          >
-            <Undo2 size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            style={{ width: 30, height: 30, opacity: canRedo ? 1 : 0.35 }}
-            disabled={!canRedo}
-            data-tip="重做 (⌘⇧Z)"
-            onClick={redo}
-          >
-            <Redo2 size={15} />
-          </button>
-        </div>
-
         <div style={{ position: "relative" }}>
           <button
             type="button"
             className="chrome-pill pill-btn tabular"
-            data-tip="缩放比例与视图"
+            data-tip="缩放"
             style={{ height: 36, minWidth: 64, justifyContent: "center", fontSize: 12.5 }}
             onClick={() => setZoomMenuOpen((v) => !v)}
           >
@@ -1245,10 +1257,11 @@ export function App() {
                 { label: "缩放至 100%", kbd: "⇧0", action: () => setViewport((v) => ({ ...v, zoom: 1 })) },
                 { label: "适配全览", kbd: "⇧1", action: zoomToFitAll },
                 {
-                  label: "聚焦选中页面",
+                  label: "聚焦选中",
                   kbd: "⇧2",
                   action: () => {
                     if (selectedScreenId) zoomToScreen(selectedScreenId);
+                    else if (selectedBoard) zoomToEventBoard();
                   },
                 },
               ].map((item) => (
@@ -1286,22 +1299,20 @@ export function App() {
           type="button"
           className="chrome-pill icon-btn"
           style={{ width: 36, height: 36 }}
-          data-tip={theme === "light" ? "切换深色画布" : "切换浅色画布"}
+          data-tip={theme === "light" ? "深色画布" : "浅色画布"}
           onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         >
           {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
         </button>
       </div>
 
-      {/* === 渐进式按需面板（默认全部隐藏，不干扰主屏） === */}
+      {/* === 渐进式按需面板 === */}
 
       {designOpen && (
         <DesignSystemCard
           tokens={workspace.tokens}
           onClose={() => setDesignOpen(false)}
-          onUpdateTokens={(nextTokens: DesignTokens) => {
-            updateWorkspace((prev) => ({ ...prev, tokens: nextTokens }));
-          }}
+          onCommentDesignSystem={() => openCommentDraft({ kind: "design_system" })}
         />
       )}
 
@@ -1309,38 +1320,14 @@ export function App() {
         <EventNodeInspector
           node={selectedEventNode}
           onClose={() => setSelectedEventNodeId(null)}
-          onUpdateNode={(updated) => {
-            updateWorkspace((prev) => ({
-              ...prev,
-              model: {
-                ...prev.model,
-                nodes: prev.model.nodes.map((n) => (n.id === updated.id ? updated : n)),
-              },
-            }));
-          }}
-          onDeleteNode={(nodeId) => {
-            const removed = workspace.model.nodes.find((n) => n.id === nodeId);
-            updateWorkspace((prev) => ({
-              ...prev,
-              model: {
-                ...prev.model,
-                nodes: prev.model.nodes.filter((n) => n.id !== nodeId),
-                edges: prev.model.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
-              },
-            }));
-            setSelectedEventNodeId(null);
-            if (removed) showToast(`已删除「${removed.title}」`, undo);
-          }}
           onFocusDomBinding={focusDomBinding}
           onOpenTerm={(term) => {
             setGlossarySearch(term);
             setGlossaryOpen(true);
           }}
-          onCreateCommentOnNode={(nodeId) => {
-            setDraftCommentAnchor({ eventNodeId: nodeId, title: selectedEventNode.title });
-            setSelectedEventNodeId(null);
-            setCommentsOpen(true);
-          }}
+          onCreateCommentOnNode={(node) =>
+            openCommentDraft({ kind: "event_node", eventNodeId: node.id, title: node.title })
+          }
           onStartWalkthrough={startWalkthrough}
         />
       )}
@@ -1399,9 +1386,6 @@ export function App() {
           nodes={workspace.model.nodes}
           highlightedTerm={glossarySearch}
           onClose={() => setGlossaryOpen(false)}
-          onAddTerm={(term: GlossaryTerm) => {
-            updateWorkspace((prev) => ({ ...prev, glossary: [...prev.glossary, term] }));
-          }}
           onSelectNode={(nodeId) => {
             setSelectedEventNodeId(nodeId);
             setCommentsOpen(false);
@@ -1438,27 +1422,13 @@ export function App() {
           }}
           onZoomFit={zoomToFitAll}
           onToggleXRay={() => setXray((v) => !v)}
-          onOpenAgentSync={() => setAgentModalOpen(true)}
+          onOpenAgentSync={() => setFeedbackModalOpen(true)}
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         />
       )}
 
-      {agentModalOpen && (
-        <AgentSyncModal openCommentsCount={openCommentsCount} onClose={() => setAgentModalOpen(false)} />
-      )}
-
-      {codeEditorScreen && (
-        <CodeEditorModal
-          screen={codeEditorScreen}
-          onClose={() => setCodeEditorScreenId(null)}
-          onSaveHtml={(sid, html) => {
-            updateWorkspace((prev) => ({
-              ...prev,
-              screens: prev.screens.map((s) => (s.id === sid ? { ...s, html } : s)),
-            }));
-            showToast(`已保存 .flow/${codeEditorScreen.file}`);
-          }}
-        />
+      {feedbackModalOpen && (
+        <AgentSyncModal openCommentsCount={openCommentsCount} onClose={() => setFeedbackModalOpen(false)} />
       )}
 
       {walkthroughSteps && walkthroughSteps.length > 0 && (

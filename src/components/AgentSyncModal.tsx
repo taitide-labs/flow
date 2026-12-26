@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Check, Copy, Terminal, X } from "lucide-react";
+import { Check, Copy, Download, FileText, X } from "lucide-react";
 
 interface AgentSyncModalProps {
   openCommentsCount: number;
@@ -8,21 +8,31 @@ interface AgentSyncModalProps {
 
 export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCount, onClose }) => {
   const [markdown, setMarkdown] = useState<string>("");
-  const [copied, setCopied] = useState<"brief" | "cli" | null>(null);
+  const [copied, setCopied] = useState<"brief" | "path" | null>(null);
 
   useEffect(() => {
-    fetch("/api/context")
+    fetch("/api/feedback")
       .then((r) => r.json())
       .then((d) => setMarkdown(d.markdown ?? ""))
-      .catch(() => setMarkdown("无法从本地同步服务加载上下文。"));
+      .catch(() => setMarkdown(""));
   }, []);
 
-  const copyText = async (text: string, which: "brief" | "cli") => {
+  const copyText = async (text: string, which: "brief" | "path") => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(which);
       setTimeout(() => setCopied(null), 1600);
     } catch {}
+  };
+
+  const downloadMarkdown = () => {
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "flow-feedback.md";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -42,7 +52,7 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
         className="chrome-surface"
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 640,
+          width: 620,
           maxWidth: "calc(100vw - 32px)",
           maxHeight: "82vh",
           display: "flex",
@@ -60,58 +70,63 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-            <Terminal size={16} style={{ color: "var(--brand)" }} />
-            <span style={{ fontSize: 14, fontWeight: 600 }}>外部 Agent 桥接</span>
+            <FileText size={16} style={{ color: "var(--brand)" }} />
+            <span style={{ fontSize: 14, fontWeight: 600 }}>导出反馈</span>
             <span className="tabular" style={{ fontSize: 11, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 7px", borderRadius: 999 }}>
-              {openCommentsCount} 条待处理
+              {openCommentsCount}
             </span>
           </div>
-          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="关闭">
+          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} data-tip="关闭" data-tip-side="bottom">
             <X size={15} />
           </button>
         </div>
 
-        <div className="thin-scroll" style={{ padding: 16, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="thin-scroll" style={{ padding: 16, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
           <div
             style={{
               borderRadius: 10,
               border: "1px solid var(--chrome-border)",
               background: "var(--chrome-solid)",
-              padding: 12,
+              padding: "8px 12px",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               gap: 10,
             }}
           >
-            <div className="mono" style={{ fontSize: 11.5, color: "var(--ink)", lineHeight: 1.65 }}>
-              <div>bun run flow comments --open</div>
-              <div style={{ color: "var(--ink-muted)" }}>bun run flow context --json</div>
-            </div>
+            <span className="mono" style={{ fontSize: 12, color: "var(--ink)" }}>
+              .flow/feedback.md
+            </span>
             <button
               type="button"
               className="pill-btn"
-              onClick={() => copyText("bun run flow comments --open && bun run flow context", "cli")}
+              style={{ height: 28, fontSize: 12 }}
+              onClick={() => copyText("@.flow/feedback.md", "path")}
             >
-              {copied === "cli" ? <Check size={13} /> : <Copy size={13} />}
-              {copied === "cli" ? "已复制" : "复制命令"}
+              {copied === "path" ? <Check size={13} /> : <Copy size={13} />}
+              {copied === "path" ? "已复制" : "复制路径"}
             </button>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
               <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-secondary)" }}>
-                结构化决策上下文（.flow/ 实时快照）
+                待处理意见
               </span>
-              <button
-                type="button"
-                className="pill-btn is-primary"
-                style={{ height: 30, fontSize: 12 }}
-                onClick={() => copyText(markdown, "brief")}
-              >
-                {copied === "brief" ? <Check size={13} /> : <Copy size={13} />}
-                {copied === "brief" ? "已复制" : "复制给 Agent"}
-              </button>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button type="button" className="pill-btn is-active" style={{ height: 30, fontSize: 12 }} onClick={downloadMarkdown}>
+                  <Download size={13} /> 下载
+                </button>
+                <button
+                  type="button"
+                  className="pill-btn is-primary"
+                  style={{ height: 30, fontSize: 12 }}
+                  onClick={() => copyText(markdown, "brief")}
+                >
+                  {copied === "brief" ? <Check size={13} /> : <Copy size={13} />}
+                  {copied === "brief" ? "已复制" : "复制"}
+                </button>
+              </div>
             </div>
             <pre
               className="mono thin-scroll"
@@ -122,7 +137,7 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
                 border: "1px solid var(--chrome-border)",
                 background: "var(--chrome-hover)",
                 fontSize: 11.5,
-                lineHeight: 1.6,
+                lineHeight: 1.65,
                 maxHeight: 340,
                 overflow: "auto",
                 whiteSpace: "pre-wrap",

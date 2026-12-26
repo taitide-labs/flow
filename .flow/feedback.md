@@ -1,0 +1,2 @@
+- 点击「批准并应用」后，是否默认在右侧终端自动重跑受影响的单元测试，还是做成可选项？ <!-- flow:id=cmt-1 kind=decision target=dom file=.flow/screens/workspace-main.html flow_id=diff.approve selector=[data-flow-id="diff.approve"] tag=button -->
+- 支持运行中插话纠偏：智能体正在执行工具时，点击发送应当把消息排队注入下一步，不要禁用输入框。 <!-- flow:id=cmt-2 kind=change target=dom file=.flow/screens/workspace-main.html flow_id=composer.send selector=[data-flow-id="composer.send"] tag=button -->

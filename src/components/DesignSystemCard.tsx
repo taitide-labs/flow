@@ -1,50 +1,43 @@
 import React from "react";
-import { Moon, Palette, Sun, X } from "lucide-react";
-import { ACCENT_PRESETS, buildPalette } from "@shared/tokens";
-import type { DensityScale, DesignTokens, RadiusScale } from "@shared/types";
+import { MessageSquarePlus, Palette, X } from "lucide-react";
+import type { DesignTokens } from "@shared/types";
 
 interface DesignSystemDrawerProps {
   tokens: DesignTokens;
   onClose: () => void;
-  onUpdateTokens: (next: DesignTokens) => void;
+  onCommentDesignSystem: () => void;
 }
 
-const TINT_LABELS: Record<DesignTokens["neutralTint"], string> = {
-  zinc: "冷灰",
-  slate: "岩青",
-  stone: "暖石",
+const RADIUS_LABEL: Record<DesignTokens["radius"], string> = {
+  sharp: "利落小圆角",
+  balanced: "均衡圆角",
+  soft: "柔和圆角",
 };
 
+const DENSITY_LABEL: Record<DesignTokens["density"], string> = {
+  compact: "紧凑",
+  comfortable: "舒适",
+};
+
+/**
+ * 统一设计规范只读投射面板：
+ * 展示 AI 当前在 .flow/tokens.json 中定义的视觉语言（色彩、字体、圆角与基础组件），
+ * 人类不手工调色，若需切换风格（如 Liquid Glass / Material Design）直接提评审意见交给 AI 重构。
+ */
 export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
   tokens,
   onClose,
-  onUpdateTokens,
+  onCommentDesignSystem,
 }) => {
-  const applyChange = (
-    patch: Partial<Pick<DesignTokens, "mode" | "accent" | "accentName" | "neutralTint" | "radius" | "density">>,
-  ) => {
-    const mode = patch.mode ?? tokens.mode;
-    const accent = patch.accent ?? tokens.accent;
-    const neutralTint = patch.neutralTint ?? tokens.neutralTint;
-    onUpdateTokens({
-      ...tokens,
-      ...patch,
-      palette: buildPalette(mode, accent, neutralTint),
-    });
-  };
-
-  const radii: { id: RadiusScale; label: string }[] = [
-    { id: "sharp", label: "利落" },
-    { id: "balanced", label: "均衡" },
-    { id: "soft", label: "柔和" },
+  const p = tokens.palette;
+  const swatches = [
+    { label: "背景", hex: p.bg },
+    { label: "表面", hex: p.surface },
+    { label: "次表面", hex: p.surfaceSubtle },
+    { label: "描边", hex: p.border },
+    { label: "主色", hex: p.accent },
+    { label: "文字", hex: p.text },
   ];
-
-  const densities: { id: DensityScale; label: string }[] = [
-    { id: "compact", label: "紧凑" },
-    { id: "comfortable", label: "舒适" },
-  ];
-
-  const neutralTints: DesignTokens["neutralTint"][] = ["zinc", "slate", "stone"];
 
   return (
     <aside
@@ -54,7 +47,7 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
         position: "fixed",
         top: 64,
         right: 72,
-        width: 332,
+        width: 336,
         maxHeight: "calc(100vh - 136px)",
         overflowY: "auto",
         padding: 16,
@@ -67,181 +60,76 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 600 }}>
           <Palette size={15} style={{ color: "var(--brand)" }} />
-          <span>统一设计系统 · {tokens.name}</span>
+          <span>设计规范 · {tokens.name}</span>
         </div>
-        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} title="关闭">
+        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} data-tip="关闭" data-tip-side="bottom">
           <X size={15} />
         </button>
       </div>
 
-      {/* 明暗模式与强调色 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-secondary)" }}>主题色盘</span>
-          <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 999, gap: 2 }}>
-            <button
-              type="button"
-              className="pill-btn"
-              style={{
-                height: 24,
-                padding: "0 9px",
-                fontSize: 11,
-                background: tokens.mode === "light" ? "var(--chrome-solid)" : "transparent",
-                color: tokens.mode === "light" ? "var(--ink)" : "var(--ink-muted)",
-              }}
-              onClick={() => applyChange({ mode: "light" })}
-            >
-              <Sun size={12} /> 浅色
-            </button>
-            <button
-              type="button"
-              className="pill-btn"
-              style={{
-                height: 24,
-                padding: "0 9px",
-                fontSize: 11,
-                background: tokens.mode === "dark" ? "var(--chrome-solid)" : "transparent",
-                color: tokens.mode === "dark" ? "var(--ink)" : "var(--ink-muted)",
-              }}
-              onClick={() => applyChange({ mode: "dark" })}
-            >
-              <Moon size={12} /> 深色
-            </button>
-          </div>
+      {/* 核心色板只读投影 */}
+      <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11.5, color: "var(--ink-muted)" }}>
+          <span style={{ fontWeight: 600 }}>语义色板</span>
+          <span>{tokens.mode === "dark" ? "深色模式" : "浅色模式"} · {tokens.accentName}</span>
         </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 7 }}>
-          {ACCENT_PRESETS.map((preset) => {
-            const active = tokens.accent.toLowerCase() === preset.accent.toLowerCase();
-            return (
-              <button
-                key={preset.name}
-                type="button"
-                title={preset.name}
-                onClick={() => applyChange({ accent: preset.accent, accentName: preset.name })}
-                style={{
-                  height: 34,
-                  borderRadius: 9,
-                  border: active ? "2px solid var(--ink)" : "1px solid var(--chrome-border)",
-                  background: preset.accent,
-                  cursor: "pointer",
-                  boxShadow: active ? "0 0 0 2px var(--chrome-solid) inset" : "none",
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 4 }}>
-          {[
-            { label: "背景", color: tokens.palette.bg },
-            { label: "表面", color: tokens.palette.surface },
-            { label: "次级", color: tokens.palette.surfaceSubtle },
-            { label: "描边", color: tokens.palette.border },
-            { label: "主色", color: tokens.palette.accent },
-            { label: "文字", color: tokens.palette.text },
-          ].map((swatch) => (
-            <div key={swatch.label} style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center" }}>
-              <div
-                style={{
-                  width: "100%",
-                  height: 18,
-                  borderRadius: 5,
-                  background: swatch.color,
-                  border: "1px solid var(--chrome-border)",
-                }}
-              />
-              <span style={{ fontSize: 10, color: "var(--ink-muted)" }}>{swatch.label}</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 7 }}>
+          {swatches.map((s) => (
+            <div
+              key={s.label}
+              style={{
+                borderRadius: 9,
+                border: "1px solid var(--chrome-border)",
+                background: "var(--chrome-solid)",
+                overflow: "hidden",
+              }}
+            >
+              <div style={{ height: 28, background: s.hex, borderBottom: "1px solid var(--chrome-border)" }} />
+              <div style={{ padding: "5px 7px", display: "flex", flexDirection: "column", gap: 1 }}>
+                <span style={{ fontSize: 11, fontWeight: 500, color: "var(--ink)" }}>{s.label}</span>
+                <span className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>{s.hex}</span>
+              </div>
             </div>
           ))}
         </div>
+      </section>
+
+      {/* 字体与比例令牌 */}
+      <section style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <div style={{ padding: "10px 12px", borderRadius: 10, background: "var(--chrome-hover)", display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>正文字体 · {tokens.fontSans}</span>
+          <span style={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.05 }}>Aa 永</span>
+        </div>
+        <div style={{ padding: "10px 12px", borderRadius: 10, background: "var(--chrome-hover)", display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>等宽 · {tokens.fontMono}</span>
+          <span className="mono" style={{ fontSize: 22, fontWeight: 500, lineHeight: 1.15 }}>01:42</span>
+        </div>
+      </section>
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "8px 10px",
+          borderRadius: 9,
+          border: "1px solid var(--chrome-border)",
+          background: "var(--chrome-solid)",
+          fontSize: 11.5,
+          color: "var(--ink-secondary)",
+        }}
+      >
+        <span>圆角：{RADIUS_LABEL[tokens.radius]}</span>
+        <span>密度：{DENSITY_LABEL[tokens.density]}</span>
       </div>
 
-      {/* 圆角 / 中性色 / 密度 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span style={{ fontSize: 12, color: "var(--ink-secondary)" }}>圆角</span>
-          <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 8, gap: 2 }}>
-            {radii.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => applyChange({ radius: r.id })}
-                style={{
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "4px 9px",
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  background: tokens.radius === r.id ? "var(--chrome-solid)" : "transparent",
-                  color: tokens.radius === r.id ? "var(--ink)" : "var(--ink-muted)",
-                }}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span style={{ fontSize: 12, color: "var(--ink-secondary)" }}>中性基调</span>
-          <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 8, gap: 2 }}>
-            {neutralTints.map((tint) => (
-              <button
-                key={tint}
-                type="button"
-                onClick={() => applyChange({ neutralTint: tint })}
-                style={{
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "4px 9px",
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  background: tokens.neutralTint === tint ? "var(--chrome-solid)" : "transparent",
-                  color: tokens.neutralTint === tint ? "var(--ink)" : "var(--ink-muted)",
-                }}
-              >
-                {TINT_LABELS[tint]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <span style={{ fontSize: 12, color: "var(--ink-secondary)" }}>信息密度</span>
-          <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 8, gap: 2 }}>
-            {densities.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => applyChange({ density: d.id })}
-                style={{
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "4px 9px",
-                  fontSize: 11.5,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  background: tokens.density === d.id ? "var(--chrome-solid)" : "transparent",
-                  color: tokens.density === d.id ? "var(--ink)" : "var(--ink-muted)",
-                }}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 组件实时预览 */}
+      {/* 基础原语只读预览 */}
       <div
         style={{
           padding: 12,
           borderRadius: 10,
-          background: tokens.palette.bg,
-          border: `1px solid ${tokens.palette.border}`,
+          background: p.bg,
+          border: `1px solid ${p.border}`,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -252,8 +140,8 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
           style={{
             padding: "5px 12px",
             borderRadius: tokens.radius === "sharp" ? 4 : tokens.radius === "soft" ? 9 : 6,
-            background: tokens.palette.accent,
-            color: tokens.palette.accentFg,
+            background: p.accent,
+            color: p.accentFg,
             fontSize: 11.5,
             fontWeight: 600,
           }}
@@ -264,9 +152,9 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
           style={{
             padding: "5px 10px",
             borderRadius: tokens.radius === "sharp" ? 4 : tokens.radius === "soft" ? 9 : 6,
-            background: tokens.palette.surface,
-            border: `1px solid ${tokens.palette.border}`,
-            color: tokens.palette.text,
+            background: p.surface,
+            border: `1px solid ${p.border}`,
+            color: p.text,
             fontSize: 11.5,
             fontWeight: 500,
           }}
@@ -277,19 +165,24 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
           style={{
             padding: "3px 8px",
             borderRadius: 999,
-            background: tokens.palette.accentSoft,
-            color: tokens.palette.accent,
+            background: p.accentSoft,
+            color: p.accent,
             fontSize: 11,
             fontWeight: 600,
           }}
         >
-          令牌同步
+          状态标签
         </span>
       </div>
 
-      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
-        实时注入所有屏幕 · .flow/tokens.json
-      </div>
+      <button
+        type="button"
+        className="pill-btn is-primary"
+        style={{ width: "100%", height: 34, justifyContent: "center", fontSize: 12 }}
+        onClick={onCommentDesignSystem}
+      >
+        <MessageSquarePlus size={14} /> 添加批注
+      </button>
     </aside>
   );
 };
