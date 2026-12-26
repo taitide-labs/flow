@@ -1,6 +1,7 @@
 import React from "react";
 import {
   resolveDeviceChrome,
+  type DomBinding,
   type EventEdge,
   type EventModel,
   type EventNode,
@@ -18,6 +19,11 @@ export interface ResolvedScreenGeometry {
   viewport: ViewportId;
 }
 
+export interface FocusedDomWire {
+  nodeId: string;
+  binding: DomBinding;
+}
+
 interface CausalWiresProps {
   model: EventModel;
   layout: EventBoardLayout;
@@ -26,7 +32,7 @@ interface CausalWiresProps {
   activeNodeIds: Set<string> | null;
   activeEdgeIds: Set<string> | null;
   visitedEdgeIds?: Set<string> | null;
-  showAllDomWires: boolean;
+  focusedDomWires: FocusedDomWire[];
   isPulsing: boolean;
 }
 
@@ -226,7 +232,7 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
   activeNodeIds,
   activeEdgeIds,
   visitedEdgeIds,
-  showAllDomWires,
+  focusedDomWires,
   isPulsing,
 }) => {
   const screenById = React.useMemo(() => {
@@ -246,41 +252,36 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
     role: "trigger" | "view";
   }[] = [];
 
-  if (showAllDomWires || activeNodeIds) {
-    for (const node of model.nodes) {
-      const isActiveNode = activeNodeIds ? activeNodeIds.has(node.id) : false;
-      if (!showAllDomWires && !isActiveNode) continue;
+  const seenWire = new Set<string>();
+  for (const item of focusedDomWires) {
+    const nodeBox = layout.nodes[item.nodeId];
+    const geom = screenById[item.binding.screenId];
+    const rect = flowRectsByScreen[item.binding.screenId]?.[item.binding.flowId];
+    if (!nodeBox || !geom || !rect || !rect.visible) continue;
 
-      const nodeBox = layout.nodes[node.id];
-      if (!nodeBox) continue;
+    const id = `${item.nodeId}:${item.binding.screenId}:${item.binding.flowId}`;
+    if (seenWire.has(id)) continue;
+    seenWire.add(id);
 
-      for (const binding of node.domBindings) {
-        const geom = screenById[binding.screenId];
-        const rect = flowRectsByScreen[binding.screenId]?.[binding.flowId];
-        if (!geom || !rect || !rect.visible) continue;
+    const chrome = resolveDeviceChrome(
+      geom.screen.platform,
+      geom.viewport,
+      geom.screen.deviceChrome,
+    );
+    const domWorldX = geom.x + rect.x + rect.width / 2;
+    const domWorldY =
+      geom.y + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[chrome] + rect.y + rect.height / 2;
+    const nodeAnchorX = nodeBox.x + nodeBox.width / 2;
+    const nodeAnchorY = nodeBox.y;
 
-        const chrome = resolveDeviceChrome(
-          geom.screen.platform,
-          geom.viewport,
-          geom.screen.deviceChrome,
-        );
-        const domWorldX = geom.x + rect.x + rect.width / 2;
-        const domWorldY =
-          geom.y + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[chrome] + rect.y + rect.height / 2;
-
-        const nodeAnchorX = nodeBox.x + nodeBox.width / 2;
-        const nodeAnchorY = nodeBox.y;
-
-        domWires.push({
-          id: `${node.id}:${binding.screenId}:${binding.flowId}`,
-          x1: binding.role === "trigger" ? domWorldX : nodeAnchorX,
-          y1: binding.role === "trigger" ? domWorldY : nodeAnchorY,
-          x2: binding.role === "trigger" ? nodeAnchorX : domWorldX,
-          y2: binding.role === "trigger" ? nodeAnchorY : domWorldY,
-          role: binding.role,
-        });
-      }
-    }
+    domWires.push({
+      id,
+      x1: item.binding.role === "trigger" ? domWorldX : nodeAnchorX,
+      y1: item.binding.role === "trigger" ? domWorldY : nodeAnchorY,
+      x2: item.binding.role === "trigger" ? nodeAnchorX : domWorldX,
+      y2: item.binding.role === "trigger" ? nodeAnchorY : domWorldY,
+      role: item.binding.role,
+    });
   }
 
   return (
@@ -406,8 +407,8 @@ export const CausalWires: React.FC<CausalWiresProps> = ({
               d={d}
               fill="none"
               stroke={color}
-              strokeWidth={activeNodeIds ? 2.4 : 1.7}
-              strokeOpacity={activeNodeIds ? 0.94 : 0.62}
+              strokeWidth={2.4}
+              strokeOpacity={0.94}
               markerEnd={marker}
               className={isPulsing || activeNodeIds ? "causal-wire-animated" : undefined}
             />

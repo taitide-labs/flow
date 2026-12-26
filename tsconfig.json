@@ -17,5 +17,5 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src", "shared", "server", "cli", "scripts", "test"]
+  "include": ["src", "shared", "cli", "scripts", "test"]
 }

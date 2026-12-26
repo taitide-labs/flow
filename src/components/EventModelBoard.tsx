@@ -16,7 +16,7 @@ import type {
   EventModel,
   EventNode,
   EventNodeKind,
-  FlowComment,
+  ReviewComment,
 } from "@shared/types";
 import type { EventBoardLayout } from "@/canvas/eventLayout";
 
@@ -25,7 +25,7 @@ export type ResizeCorner = "nw" | "ne" | "sw" | "se";
 interface EventModelBoardProps {
   model: EventModel;
   layout: EventBoardLayout;
-  comments: FlowComment[];
+  comments: ReviewComment[];
   isSelected: boolean;
   xray: boolean;
   isCommentMode: boolean;
@@ -123,7 +123,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   const commentCountByNode = React.useMemo(() => {
     const map: Record<string, number> = {};
     for (const c of comments) {
-      if (c.targetType === "event_node" && c.eventNodeId && c.status === "open") {
+      if (c.targetType === "event_node" && c.eventNodeId) {
         map[c.eventNodeId] = (map[c.eventNodeId] ?? 0) + 1;
       }
     }
@@ -133,7 +133,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   const commentCountByHotspot = React.useMemo(() => {
     const map: Record<string, number> = {};
     for (const c of comments) {
-      if (c.targetType === "hotspot" && c.hotspotId && c.status === "open") {
+      if (c.targetType === "hotspot" && c.hotspotId) {
         map[c.hotspotId] = (map[c.hotspotId] ?? 0) + 1;
       }
     }

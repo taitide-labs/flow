@@ -8,14 +8,13 @@
 ├── tokens.json           # 设计系统语义令牌
 ├── model.json            # Event Modeling 切片、节点、连线与热点
 ├── glossary.json         # 统一语言词典
-├── comments.json         # 批注数据
-├── feedback.md           # 自动派生的待处理反馈列表
-└── screens/*.html        # 语义 HTML 片段
+├── screens/*.html        # 语义 HTML 片段
+└── index.html            # `flow build` 编译生成的单文件静态画布
 ```
 
 ## `.flow/screens/*.html`
 
-仅编写 HTML 片段，省略 `<!DOCTYPE>`、`<html>`、`<head>` 与 `<body>`。画布默认加载 Tailwind CSS v4 并注入以下主题令牌与基础原语：
+仅编写 HTML 片段。画布默认加载 Tailwind CSS v4 并注入主题令牌与基础原语：
 
 - Tailwind 语义色类：`bg-bg`、`bg-surface`、`bg-surface-subtle`、`border-border`、`text-ink`、`text-muted`、`bg-accent`、`text-accent`、`bg-accent-soft`、`text-accent-fg`、`text-success`、`text-warning`、`text-danger`。
 - CSS 变量：`--fl-bg`、`--fl-surface`、`--fl-surface-subtle`、`--fl-border`、`--fl-text`、`--fl-muted`、`--fl-accent`、`--fl-accent-soft`、`--fl-accent-fg`、`--fl-success`、`--fl-warning`、`--fl-danger`、`--fl-radius-sm`、`--fl-radius-md`、`--fl-radius-lg`、`--fl-font-sans`、`--fl-font-mono`。
@@ -56,7 +55,7 @@ DOM 绑定属性写法：
 
 - `platform` 可选 `web`、`mobile`、`desktop`。
 - `layout` 可选 `app`（固定视口内部滚动）或 `page`（长页面自适应高度）。
-- `viewports` 为本次需要展示的视口子集，可选 `phone`（390×844）、`tablet`（768×1024）、`laptop`（1280×800）、`wide`（1440×900）。
+- `viewports` 为该屏幕需要展示的视口子集，可选 `phone`（390×844）、`tablet`（768×1024）、`laptop`（1280×800）、`wide`（1440×900）。
 - `shell` 可选 `shared`（默认注入 Tailwind 与设计令牌）或 `raw`。
 
 ## `.flow/model.json`
@@ -98,7 +97,9 @@ DOM 绑定属性写法：
 }
 ```
 
+- `slices[].pattern` 可选 `state_change`、`state_view`、`automation`、`translation`。
 - `nodes[].kind` 可选 `command`、`event`、`read_model`、`automation`。
+- `nodes[].domBindings[].role` 可选 `trigger`、`view`。
 - `edges[].kind` 可选 `triggers`、`emits`、`projects`、`automates`。
 - `hotspots[].severity` 可选 `decision`、`risk`、`question`。
 
@@ -147,8 +148,8 @@ DOM 绑定属性写法：
 ]
 ```
 
-## `.flow/feedback.md` 锚点格式
+## 导出反馈 Markdown 锚点格式
 
 ```markdown
-- <人类评审意见> <!-- flow:id=<commentId> kind=<decision|change|question> target=<dom|event_node|hotspot|design_system> file=<相对路径> flow_id=<可选> selector=<可选> node=<可选> hotspot=<可选> -->
+- <人类评审意见> <!-- flow:kind=<decision|change|question> target=<dom|event_node|hotspot|design_system> file=<相对路径> flow_id=<可选> selector=<可选> node=<可选> hotspot=<可选> -->
 ```

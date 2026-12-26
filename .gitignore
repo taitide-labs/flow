@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-cli/
 artifacts/
+.flow/index.html
 .DS_Store
 *.log
 .rumdl_cache/

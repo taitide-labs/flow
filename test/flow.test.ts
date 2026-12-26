@@ -2,11 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createFlowServer } from "../server/index.js";
-import { buildFeedbackMarkdown, loadWorkspace, saveComments } from "../server/store.js";
+import { formatFeedbackMarkdown } from "../shared/feedback.js";
+import { embedWorkspaceIntoTemplate, loadWorkspace } from "../shared/loadWorkspace.js";
 import { buildPalette } from "../shared/tokens.js";
-import { normalizeScreenMeta, resolveDeviceChrome, type FlowComment } from "../shared/types.js";
+import {
+  normalizeScreenMeta,
+  resolveDeviceChrome,
+  type EventModel,
+  type ReviewComment,
+} from "../shared/types.js";
 import { validateWorkspace } from "../shared/validate.js";
+import { collectForwardSubgraph, filterModelForPlatform } from "../src/canvas/eventLayout.js";
 import { buildScreenSrcDoc, sanitizeScreenHtml } from "../src/runtime/iframeRuntime.js";
 
 const tempDirs: string[] = [];
@@ -25,13 +31,25 @@ async function makeTempFlowDir(): Promise<string> {
       updatedAt: "2026-01-01T00:00:00.000Z",
       screens: [
         {
-          id: "home",
-          title: "Home",
-          file: "screens/home.html",
+          id: "home-web",
+          title: "Web Home",
+          file: "screens/home-web.html",
           platform: "web",
           layout: "page",
           viewports: ["phone", "laptop"],
           defaultViewport: "laptop",
+          shell: "shared",
+          x: 0,
+          y: 0,
+        },
+        {
+          id: "home-app",
+          title: "App Home",
+          file: "screens/home-app.html",
+          platform: "mobile",
+          layout: "app",
+          viewports: ["phone", "tablet"],
+          defaultViewport: "phone",
           shell: "shared",
           x: 0,
           y: 0,
@@ -60,30 +78,86 @@ async function makeTempFlowDir(): Promise<string> {
       x: 0,
       y: 900,
       slices: [
-        { id: "s1", order: 1, title: "Login", pattern: "state_change", screenIds: ["home"] },
+        {
+          id: "s-otp",
+          order: 1,
+          title: "OTP",
+          pattern: "state_change",
+          screenIds: ["home-web", "home-app"],
+        },
+        {
+          id: "s-login",
+          order: 2,
+          title: "Login",
+          pattern: "state_change",
+          screenIds: ["home-web"],
+        },
       ],
       nodes: [
         {
+          id: "cmd-otp",
+          sliceId: "s-otp",
+          kind: "command",
+          title: "Request OTP",
+          summary: "Send OTP",
+          fields: [],
+          gwt: [],
+          domBindings: [
+            { screenId: "home-web", flowId: "otp.send", role: "trigger" },
+            { screenId: "home-app", flowId: "app.otp", role: "trigger" },
+          ],
+          terms: [],
+        },
+        {
+          id: "evt-otp",
+          sliceId: "s-otp",
+          kind: "event",
+          title: "OTP Sent",
+          summary: "OTP dispatched",
+          fields: [],
+          gwt: [],
+          domBindings: [],
+          terms: [],
+        },
+        {
           id: "cmd-login",
-          sliceId: "s1",
+          sliceId: "s-login",
           kind: "command",
           title: "Submit Login",
           summary: "Authenticate user",
           fields: [],
           gwt: [],
-          domBindings: [{ screenId: "home", flowId: "login.submit", role: "trigger" }],
+          domBindings: [{ screenId: "home-web", flowId: "login.submit", role: "trigger" }],
+          terms: [],
+        },
+        {
+          id: "evt-logged-in",
+          sliceId: "s-login",
+          kind: "event",
+          title: "User Logged In",
+          summary: "Session created",
+          fields: [],
+          gwt: [],
+          domBindings: [],
           terms: [],
         },
       ],
-      edges: [],
+      edges: [
+        { id: "e1", from: "cmd-otp", to: "evt-otp", kind: "emits" },
+        { id: "e2", from: "evt-otp", to: "cmd-login", kind: "triggers" },
+        { id: "e3", from: "cmd-login", to: "evt-logged-in", kind: "emits" },
+      ],
       hotspots: [],
     }),
   );
-  await fs.writeFile(path.join(flowDir, "comments.json"), "[]");
   await fs.writeFile(path.join(flowDir, "glossary.json"), "[]");
   await fs.writeFile(
-    path.join(flowDir, "screens/home.html"),
-    `<button data-flow-id="login.submit" data-flow-command="cmd-login">Login</button>`,
+    path.join(flowDir, "screens/home-web.html"),
+    `<button data-flow-id="otp.send" data-flow-command="cmd-otp">OTP</button><button data-flow-id="login.submit" data-flow-command="cmd-login">Login</button>`,
+  );
+  await fs.writeFile(
+    path.join(flowDir, "screens/home-app.html"),
+    `<button data-flow-id="app.otp" data-flow-command="cmd-otp">App OTP</button>`,
   );
   return flowDir;
 }
@@ -124,6 +198,30 @@ describe("platform and viewport normalization", () => {
   });
 });
 
+describe("causal subgraph and platform scoping", () => {
+  test("walks forward only without pulling upstream commands", async () => {
+    const flowDir = await makeTempFlowDir();
+    const ws = await loadWorkspace(flowDir);
+    const sub = collectForwardSubgraph(ws.model, ["cmd-login"]);
+    expect(sub.nodeIds.has("cmd-login")).toBe(true);
+    expect(sub.nodeIds.has("evt-logged-in")).toBe(true);
+    expect(sub.nodeIds.has("cmd-otp")).toBe(false);
+    expect(sub.nodeIds.has("evt-otp")).toBe(false);
+  });
+
+  test("filters slices, nodes, edges, and bindings to active platform screens", async () => {
+    const flowDir = await makeTempFlowDir();
+    const ws = await loadWorkspace(flowDir);
+    const mobileModel: EventModel = filterModelForPlatform(ws.model, new Set(["home-app"]));
+    expect(mobileModel.slices.map((s) => s.id)).toEqual(["s-otp"]);
+    expect(mobileModel.nodes.map((n) => n.id)).toEqual(["cmd-otp", "evt-otp"]);
+    expect(mobileModel.nodes[0].domBindings).toEqual([
+      { screenId: "home-app", flowId: "app.otp", role: "trigger" },
+    ]);
+    expect(mobileModel.edges.map((e) => e.id)).toEqual(["e1"]);
+  });
+});
+
 describe("iframe runtime isolation and Tailwind CDN injection", () => {
   test("strips full HTML document wrappers while keeping styles", () => {
     const cleaned = sanitizeScreenHtml(
@@ -161,118 +259,50 @@ describe("iframe runtime isolation and Tailwind CDN injection", () => {
   });
 });
 
-describe("store, validation, and stateless HTTP API", () => {
-  test("validates clean workspace and catches broken refs", async () => {
+describe("static template compilation, validation, and markdown export", () => {
+  test("validates clean workspace and catches broken refs and invalid roles", async () => {
     const flowDir = await makeTempFlowDir();
     const ws = await loadWorkspace(flowDir);
     expect(validateWorkspace(ws)).toEqual([]);
 
-    await fs.writeFile(path.join(flowDir, "screens/home.html"), "<div>no binding</div>");
-    const wsMissing = await loadWorkspace(flowDir);
+    ws.model.nodes[0].domBindings[0].role = "display" as "view";
     expect(
-      wsMissing.issues?.some((i) => i.severity === "warning" && i.message.includes("login.submit")),
+      validateWorkspace(ws).some(
+        (i) => i.severity === "error" && i.message.includes("invalid role"),
+      ),
     ).toBe(true);
   });
 
-  test("recovers gracefully when model.json has malformed JSON", async () => {
+  test("embeds workspace JSON safely into static HTML template", async () => {
     const flowDir = await makeTempFlowDir();
-    await fs.writeFile(path.join(flowDir, "model.json"), "{ invalid json");
     const ws = await loadWorkspace(flowDir);
-    expect(ws.project.name).toBe("Demo");
-    expect(ws.issues?.some((i) => i.severity === "error" && i.file === ".flow/model.json")).toBe(
-      true,
-    );
+    ws.screens[0].html = "<script>alert(1)</script>";
+    const compiled = embedWorkspaceIntoTemplate("<html><head></head><body></body></html>", ws);
+    expect(compiled).toContain('<script id="flow-workspace" type="application/json">');
+    expect(compiled).toContain("<\\/script>");
+    expect(compiled).not.toContain("<script>alert(1)</script>");
   });
 
-  test("saveComments syncs feedback.md without touching model.json", async () => {
+  test("formats anchored markdown feedback from browser comments", async () => {
     const flowDir = await makeTempFlowDir();
-    const beforeModel = await fs.readFile(path.join(flowDir, "model.json"), "utf8");
-    const comment: FlowComment = {
-      id: "cmt-1",
-      targetType: "dom",
-      screenId: "home",
-      flowId: "login.submit",
-      selector: '[data-flow-id="login.submit"]',
-      elementTag: "button",
-      category: "change",
-      status: "open",
-      messages: [
-        {
-          id: "m1",
-          author: "human",
-          authorName: "你",
-          body: "Add loading state",
-          createdAt: "2026-01-01T00:00:00Z",
-        },
-      ],
-      createdAt: "2026-01-01T00:00:00Z",
-      updatedAt: "2026-01-01T00:00:00Z",
-    };
-
-    await saveComments([comment], flowDir);
-    const fb = await fs.readFile(path.join(flowDir, "feedback.md"), "utf8");
-    expect(fb).toContain("Add loading state");
-    expect(fb).toContain("flow_id=login.submit");
-
-    comment.status = "resolved";
-    await saveComments([comment], flowDir);
-    const fbResolved = await fs.readFile(path.join(flowDir, "feedback.md"), "utf8");
-    expect(fbResolved).toContain("open=0");
-    expect(await fs.readFile(path.join(flowDir, "model.json"), "utf8")).toBe(beforeModel);
-
-    expect(
-      buildFeedbackMarkdown({
-        comments: [],
-        screens: [],
-        model: { x: 0, y: 0, slices: [], nodes: [], edges: [] },
-      }),
-    ).toContain("open=0");
-  });
-
-  test("HTTP server serves workspace and mutates only comments", async () => {
-    const flowDir = await makeTempFlowDir();
-    const server = createFlowServer({ flowDir });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-    const addr = server.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    const base = `http://127.0.0.1:${port}`;
-
-    try {
-      const wsRes = await fetch(`${base}/api/workspace`);
-      expect(wsRes.status).toBe(200);
-      const ws = (await wsRes.json()) as { project: { name: string } };
-      expect(ws.project.name).toBe("Demo");
-
-      const postRes = await fetch(`${base}/api/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: "cmt-http",
-          targetType: "event_node",
-          eventNodeId: "cmd-login",
-          category: "decision",
-          status: "open",
-          messages: [
-            {
-              id: "m1",
-              author: "human",
-              authorName: "你",
-              body: "Require MFA?",
-              createdAt: "2026-01-01T00:00:00Z",
-            },
-          ],
-          createdAt: "2026-01-01T00:00:00Z",
-          updatedAt: "2026-01-01T00:00:00Z",
-        }),
-      });
-      expect(postRes.status).toBe(201);
-
-      const fbRes = await fetch(`${base}/api/feedback`);
-      const fbData = (await fbRes.json()) as { markdown: string; openComments: number };
-      expect(fbData.openComments).toBe(1);
-      expect(fbData.markdown).toContain("Require MFA?");
-    } finally {
-      server.close();
-    }
+    const ws = await loadWorkspace(flowDir);
+    const comments: ReviewComment[] = [
+      {
+        id: "cmt-1",
+        targetType: "dom",
+        screenId: "home-web",
+        flowId: "login.submit",
+        selector: '[data-flow-id="login.submit"]',
+        elementTag: "button",
+        category: "change",
+        body: "Add loading state",
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ];
+    const md = formatFeedbackMarkdown(comments, ws);
+    expect(md).toContain("- Add loading state");
+    expect(md).toContain("file=.flow/screens/home-web.html");
+    expect(md).toContain("flow_id=login.submit");
+    expect(formatFeedbackMarkdown([], ws)).toBe("");
   });
 });

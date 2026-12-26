@@ -6,7 +6,7 @@ terminal_progress = false
 display_skip_reasons = List()
 
 local bun_manifests = List("package.json", "bun.lock", "tsconfig.json")
-local ts_sources = List("src/**/*.ts", "src/**/*.tsx", "shared/**/*.ts", "server/**/*.ts", "cli/**/*.ts", "scripts/**/*.ts", "test/**/*.ts")
+local ts_sources = List("src/**/*.ts", "src/**/*.tsx", "shared/**/*.ts", "cli/**/*.ts", "scripts/**/*.ts", "test/**/*.ts")
 
 steps {
   ["autocorrect"] {

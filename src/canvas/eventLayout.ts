@@ -188,40 +188,54 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   };
 }
 
-export function collectCausalSubgraph(
+export function filterModelForPlatform(
+  model: EventModel,
+  platformScreenIds: Set<string>,
+): EventModel {
+  const slices = model.slices.filter(
+    (s) => s.screenIds.length === 0 || s.screenIds.some((id) => platformScreenIds.has(id)),
+  );
+  const sliceIds = new Set(slices.map((s) => s.id));
+  const nodes = model.nodes
+    .filter((n) => sliceIds.has(n.sliceId))
+    .map((n) =>
+      Object.assign({}, n, {
+        domBindings: n.domBindings.filter((b) => platformScreenIds.has(b.screenId)),
+      }),
+    );
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const edges = model.edges.filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to));
+  const hotspots = (model.hotspots ?? []).filter(
+    (h) => sliceIds.has(h.sliceId) && nodeIds.has(h.targetNodeId),
+  );
+
+  return {
+    ...model,
+    slices,
+    nodes,
+    edges,
+    hotspots,
+  };
+}
+
+export function collectForwardSubgraph(
   model: EventModel,
   seedNodeIds: string[],
 ): { nodeIds: Set<string>; edgeIds: Set<string> } {
   const nodeIds = new Set<string>(seedNodeIds);
   const edgeIds = new Set<string>();
 
-  const fwdQueue = [...seedNodeIds];
-  const visitedFwd = new Set<string>(seedNodeIds);
-  while (fwdQueue.length > 0) {
-    const cur = fwdQueue.shift()!;
+  const queue = [...seedNodeIds];
+  const visited = new Set<string>(seedNodeIds);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
     for (const e of model.edges) {
       if (e.from === cur) {
         edgeIds.add(e.id);
         nodeIds.add(e.to);
-        if (!visitedFwd.has(e.to)) {
-          visitedFwd.add(e.to);
-          fwdQueue.push(e.to);
-        }
-      }
-    }
-  }
-
-  const bwdQueue = [...seedNodeIds];
-  const visitedBwd = new Set<string>(seedNodeIds);
-  while (bwdQueue.length > 0) {
-    const cur = bwdQueue.shift()!;
-    for (const e of model.edges) {
-      if (e.to === cur) {
-        edgeIds.add(e.id);
-        nodeIds.add(e.from);
-        if (!visitedBwd.has(e.from)) {
-          visitedBwd.add(e.from);
-          bwdQueue.push(e.from);
+        if (!visited.has(e.to)) {
+          visited.add(e.to);
+          queue.push(e.to);
         }
       }
     }

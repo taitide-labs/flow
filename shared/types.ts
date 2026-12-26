@@ -6,6 +6,8 @@ export type ScreenLayoutMode = "app" | "page";
 
 export type DeviceChrome = "mobile" | "tablet" | "desktop" | "browser" | "none";
 
+export type ScreenShellMode = "shared" | "raw";
+
 export interface ViewportSpec {
   id: ViewportId;
   label: string;
@@ -53,14 +55,6 @@ export const DEFAULT_VIEWPORTS_BY_PLATFORM: Record<PlatformId, ViewportId[]> = {
   desktop: ["laptop"],
 };
 
-export function normalizeViewportId(raw?: string): ViewportId {
-  if (raw === "phone" || raw === "mobile") return "phone";
-  if (raw === "tablet") return "tablet";
-  if (raw === "laptop" || raw === "desktop") return "laptop";
-  if (raw === "wide") return "wide";
-  return "laptop";
-}
-
 export function resolveDeviceChrome(
   platform: PlatformId,
   viewport: ViewportId,
@@ -72,35 +66,54 @@ export function resolveDeviceChrome(
   return viewport === "tablet" ? "tablet" : "mobile";
 }
 
-export function normalizeScreenMeta(raw: RawFlowScreenMeta): FlowScreenMeta {
+export interface FlowScreenInput {
+  id: string;
+  title: string;
+  route?: string;
+  description?: string;
+  file: string;
+  platform: PlatformId;
+  viewports?: ViewportId[];
+  defaultViewport?: ViewportId;
+  layout?: ScreenLayoutMode;
+  deviceChrome?: DeviceChrome;
+  shell?: ScreenShellMode;
+  x?: number;
+  y?: number;
+}
+
+export interface FlowScreenMeta {
+  id: string;
+  title: string;
+  route?: string;
+  description?: string;
+  file: string;
+  platform: PlatformId;
+  viewports: ViewportId[];
+  defaultViewport: ViewportId;
+  layout: ScreenLayoutMode;
+  deviceChrome?: DeviceChrome;
+  shell: ScreenShellMode;
+  x: number;
+  y: number;
+}
+
+export function normalizeScreenMeta(raw: FlowScreenInput): FlowScreenMeta {
   const platform: PlatformId =
     raw.platform === "web" || raw.platform === "mobile" || raw.platform === "desktop"
       ? raw.platform
-      : raw.deviceChrome === "mobile"
-        ? "mobile"
-        : raw.deviceChrome === "desktop"
-          ? "desktop"
-          : "web";
+      : "web";
 
+  const validViewports = (raw.viewports ?? []).filter((v): v is ViewportId => v in VIEWPORTS);
   const viewports: ViewportId[] =
-    Array.isArray(raw.viewports) && raw.viewports.length > 0
-      ? Array.from(new Set(raw.viewports.map((v) => normalizeViewportId(v))))
-      : raw.breakpoint
-        ? Array.from(
-            new Set([
-              ...DEFAULT_VIEWPORTS_BY_PLATFORM[platform],
-              normalizeViewportId(raw.breakpoint),
-            ]),
-          )
-        : [...DEFAULT_VIEWPORTS_BY_PLATFORM[platform]];
+    validViewports.length > 0
+      ? Array.from(new Set(validViewports))
+      : [...DEFAULT_VIEWPORTS_BY_PLATFORM[platform]];
 
-  const requestedDefault = raw.defaultViewport
-    ? normalizeViewportId(raw.defaultViewport)
-    : raw.breakpoint
-      ? normalizeViewportId(raw.breakpoint)
+  const defaultViewport =
+    raw.defaultViewport && viewports.includes(raw.defaultViewport)
+      ? raw.defaultViewport
       : viewports[viewports.length - 1];
-
-  const defaultViewport = viewports.includes(requestedDefault) ? requestedDefault : viewports[0];
 
   const layout: ScreenLayoutMode =
     raw.layout === "app" || raw.layout === "page"
@@ -124,41 +137,6 @@ export function normalizeScreenMeta(raw: RawFlowScreenMeta): FlowScreenMeta {
     x: typeof raw.x === "number" ? raw.x : 80,
     y: typeof raw.y === "number" ? raw.y : 0,
   };
-}
-
-export type ScreenShellMode = "shared" | "raw";
-
-export interface RawFlowScreenMeta {
-  id: string;
-  title: string;
-  route?: string;
-  description?: string;
-  file: string;
-  platform?: PlatformId;
-  viewports?: string[];
-  defaultViewport?: string;
-  breakpoint?: string;
-  layout?: ScreenLayoutMode;
-  deviceChrome?: DeviceChrome;
-  shell?: ScreenShellMode;
-  x?: number;
-  y?: number;
-}
-
-export interface FlowScreenMeta {
-  id: string;
-  title: string;
-  route?: string;
-  description?: string;
-  file: string;
-  platform: PlatformId;
-  viewports: ViewportId[];
-  defaultViewport: ViewportId;
-  layout: ScreenLayoutMode;
-  deviceChrome?: DeviceChrome;
-  shell: ScreenShellMode;
-  x: number;
-  y: number;
 }
 
 export interface FlowScreen extends FlowScreenMeta {
@@ -268,33 +246,20 @@ export interface EventModel {
 }
 
 export type CommentCategory = "decision" | "change" | "question";
-export type CommentStatus = "open" | "resolved";
 
-export interface CommentMessage {
+export interface ReviewComment {
   id: string;
-  author: "human" | "agent";
-  authorName: string;
-  body: string;
-  createdAt: string;
-}
-
-export interface FlowComment {
-  id: string;
-  targetType: "dom" | "event_node" | "hotspot" | "design_system" | "screen";
+  targetType: "dom" | "event_node" | "hotspot" | "design_system";
   screenId?: string;
   flowId?: string;
   selector?: string;
   elementTag?: string;
   elementText?: string;
-  anchorX?: number;
-  anchorY?: number;
   eventNodeId?: string;
   hotspotId?: string;
   category: CommentCategory;
-  status: CommentStatus;
-  messages: CommentMessage[];
+  body: string;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface GlossaryTerm {
@@ -311,7 +276,6 @@ export interface FlowProjectConfig {
   name: string;
   summary: string;
   updatedAt: string;
-  designSystemPosition?: { x: number; y: number };
   screens: FlowScreenMeta[];
 }
 
@@ -326,7 +290,6 @@ export interface FlowWorkspace {
   tokens: DesignTokens;
   screens: FlowScreen[];
   model: EventModel;
-  comments: FlowComment[];
   glossary: GlossaryTerm[];
   issues?: ValidationIssue[];
 }

@@ -10,7 +10,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { VIEWPORTS, type FlowWorkspace } from "@shared/types";
+import { VIEWPORTS, type FlowWorkspace, type ReviewComment } from "@shared/types";
 
 export interface PaletteItem {
   id: string;
@@ -24,6 +24,7 @@ export interface PaletteItem {
 
 interface CommandPaletteProps {
   workspace: FlowWorkspace;
+  comments: ReviewComment[];
   onClose: () => void;
   onSelectScreen: (screenId: string) => void;
   onSelectEventNode: (nodeId: string) => void;
@@ -38,6 +39,7 @@ interface CommandPaletteProps {
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   workspace,
+  comments,
   onClose,
   onSelectScreen,
   onSelectEventNode,
@@ -140,19 +142,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onClose();
         },
       })),
-      ...workspace.comments
-        .filter((c) => c.status === "open")
-        .map((c) => ({
-          id: `cmt-${c.id}`,
-          group: "批注" as const,
-          title: c.messages[0]?.body ?? c.id,
-          subtitle: c.elementText ?? c.flowId ?? c.eventNodeId ?? c.screenId,
-          icon: <MessageSquare size={14} />,
-          onRun: () => {
-            onSelectComment(c.id);
-            onClose();
-          },
-        })),
+      ...comments.map((c) => ({
+        id: `cmt-${c.id}`,
+        group: "批注" as const,
+        title: c.body,
+        subtitle: c.elementText ?? c.flowId ?? c.eventNodeId ?? c.screenId,
+        icon: <MessageSquare size={14} />,
+        onRun: () => {
+          onSelectComment(c.id);
+          onClose();
+        },
+      })),
       ...workspace.glossary.map((g) => ({
         id: `gl-${g.id}`,
         group: "统一语言" as const,
@@ -176,6 +176,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     );
   }, [
     workspace,
+    comments,
     query,
     onClose,
     onZoomFit,

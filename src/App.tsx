@@ -3,18 +3,21 @@ import {
   AlertTriangle,
   BookOpen,
   FileOutput,
+  Globe,
   Hand,
+  Laptop,
   MessageSquare,
   MessageSquarePlus,
   Moon,
   MousePointer2,
   MousePointerClick,
   Palette,
-  RefreshCw,
   ScanEye,
   Search,
+  Smartphone,
   Sun,
 } from "lucide-react";
+import { formatFeedbackMarkdown } from "@shared/feedback";
 import {
   resolveDeviceChrome,
   VIEWPORTS,
@@ -22,16 +25,18 @@ import {
   type EventHotspot,
   type EventModel,
   type EventNode,
-  type FlowComment,
   type HoveredDomInfo,
   type IframeDomRect,
+  type PlatformId,
+  type ReviewComment,
   type ViewportId,
 } from "@shared/types";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import {
   buildWalkthroughSteps,
-  collectCausalSubgraph,
+  collectForwardSubgraph,
   computeEventBoardLayout,
+  filterModelForPlatform,
   type WalkthroughStep,
 } from "@/canvas/eventLayout";
 import {
@@ -41,7 +46,11 @@ import {
   type CanvasTool,
 } from "@/components/ScreenFrame";
 import { EventModelBoard, type ResizeCorner } from "@/components/EventModelBoard";
-import { CausalWires, type ResolvedScreenGeometry } from "@/components/CausalWires";
+import {
+  CausalWires,
+  type FocusedDomWire,
+  type ResolvedScreenGeometry,
+} from "@/components/CausalWires";
 import { DesignSystemCard } from "@/components/DesignSystemCard";
 import { EventNodeInspector } from "@/components/EventNodeInspector";
 import { CommentDrawer, type CommentDraftAnchor } from "@/components/CommentDrawer";
@@ -64,7 +73,24 @@ interface ToastState {
   onAction?: () => void;
 }
 
-const EMPTY_COMMENTS: FlowComment[] = [];
+interface HoveredFlowBinding {
+  screenId: string;
+  flowId: string;
+  nodeId: string;
+}
+
+const PLATFORM_ORDER: PlatformId[] = ["web", "mobile", "desktop"];
+
+const PLATFORM_META: Record<
+  PlatformId,
+  { label: string; Icon: React.ComponentType<{ size?: number }> }
+> = {
+  web: { label: "Web", Icon: Globe },
+  mobile: { label: "移动端", Icon: Smartphone },
+  desktop: { label: "桌面端", Icon: Laptop },
+};
+
+const EMPTY_COMMENTS: ReviewComment[] = [];
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_RECTS: Record<string, IframeDomRect> = {};
 const EMPTY_FLOW_MAP: Record<string, { title: string; kind: string; nodeId: string }> = {};
@@ -73,17 +99,15 @@ const EMPTY_NODE_SET = new Set<string>();
 export function App() {
   const {
     workspace,
-    status,
-    errorMessage,
+    comments,
     viewState,
-    refresh,
+    setActivePlatform,
     setScreenPosition,
     setScreenViewport,
     setBoardTransform,
-    createComment,
-    replyComment,
-    toggleResolveComment,
+    addComment,
     deleteComment,
+    clearComments,
     undoComments,
   } = useWorkspace();
 
@@ -101,6 +125,7 @@ export function App() {
   const [interactiveScreenId, setInteractiveScreenId] = useState<string | null>(null);
   const [selectedEventNodeId, setSelectedEventNodeId] = useState<string | null>(null);
   const [hoveredEventNodeId, setHoveredEventNodeId] = useState<string | null>(null);
+  const [hoveredFlowBinding, setHoveredFlowBinding] = useState<HoveredFlowBinding | null>(null);
 
   const [hoveredDom, setHoveredDom] = useState<HoveredDomInfo | null>(null);
   const [flowRectsByScreen, setFlowRectsByScreen] = useState<
@@ -163,16 +188,37 @@ export function App() {
     iframeMapRef.current[screenId] = el;
   }, []);
 
+  const availablePlatforms = useMemo<PlatformId[]>(() => {
+    if (!workspace) return [];
+    const present = new Set(workspace.screens.map((s) => s.platform));
+    return PLATFORM_ORDER.filter((p) => present.has(p));
+  }, [workspace]);
+
+  const activePlatform = useMemo<PlatformId>(() => {
+    if (viewState.activePlatform && availablePlatforms.includes(viewState.activePlatform)) {
+      return viewState.activePlatform;
+    }
+    return availablePlatforms[0] ?? "web";
+  }, [viewState.activePlatform, availablePlatforms]);
+
+  const activeScreens = useMemo(() => {
+    if (!workspace) return [];
+    return workspace.screens.filter((s) => s.platform === activePlatform);
+  }, [workspace, activePlatform]);
+
+  const activeScreenIds = useMemo(() => new Set(activeScreens.map((s) => s.id)), [activeScreens]);
+
   const effectiveModel = useMemo<EventModel | null>(() => {
     if (!workspace) return null;
-    if (!viewState.board) return workspace.model;
+    const filtered = filterModelForPlatform(workspace.model, activeScreenIds);
+    if (!viewState.board) return filtered;
     return {
-      ...workspace.model,
+      ...filtered,
       x: viewState.board.x,
       y: viewState.board.y,
       scale: viewState.board.scale,
     };
-  }, [workspace, viewState.board]);
+  }, [workspace, activeScreenIds, viewState.board]);
 
   const boardLayout = useMemo(
     () => (effectiveModel ? computeEventBoardLayout(effectiveModel) : null),
@@ -180,8 +226,7 @@ export function App() {
   );
 
   const resolvedScreens = useMemo<ResolvedScreenGeometry[]>(() => {
-    if (!workspace) return [];
-    return workspace.screens.map((screen) => {
+    return activeScreens.map((screen) => {
       const pos = viewState.screenPositions[screen.id];
       const storedVp = viewState.screenViewports[screen.id];
       const viewportId: ViewportId =
@@ -193,19 +238,24 @@ export function App() {
         viewport: viewportId,
       };
     });
-  }, [workspace, viewState.screenPositions, viewState.screenViewports]);
+  }, [activeScreens, viewState.screenPositions, viewState.screenViewports]);
 
   const nodeNameByFlowIdByScreen = useMemo(() => {
     const map: Record<string, Record<string, { title: string; kind: string; nodeId: string }>> = {};
-    if (!workspace) return map;
-    for (const node of workspace.model.nodes) {
+    if (!effectiveModel) return map;
+    for (const node of effectiveModel.nodes) {
       for (const b of node.domBindings) {
         if (!map[b.screenId]) map[b.screenId] = {};
         map[b.screenId][b.flowId] = { title: node.title, kind: node.kind, nodeId: node.id };
       }
     }
     return map;
-  }, [workspace]);
+  }, [effectiveModel]);
+
+  const feedbackMarkdown = useMemo(
+    () => (workspace ? formatFeedbackMarkdown(comments, workspace) : ""),
+    [comments, workspace],
+  );
 
   const zoomToBounds = useCallback(
     (minX: number, minY: number, maxX: number, maxY: number, pad = 76) => {
@@ -287,12 +337,35 @@ export function App() {
     [zoomToLayer],
   );
 
+  const lastFittedPlatformRef = useRef<PlatformId | null>(null);
+
   useEffect(() => {
-    if (workspace && boardLayout && !hasFittedInitialRef.current) {
+    if (
+      workspace &&
+      boardLayout &&
+      (!hasFittedInitialRef.current || lastFittedPlatformRef.current !== activePlatform)
+    ) {
       hasFittedInitialRef.current = true;
+      lastFittedPlatformRef.current = activePlatform;
       zoomToFitAll();
     }
-  }, [workspace, boardLayout, zoomToFitAll]);
+  }, [workspace, boardLayout, activePlatform, zoomToFitAll]);
+
+  const handleSwitchPlatform = useCallback(
+    (nextPlatform: PlatformId) => {
+      if (nextPlatform === activePlatform) return;
+      setSelectedScreenId(null);
+      setSelectedBoard(false);
+      setSelectedEventNodeId(null);
+      setHoveredEventNodeId(null);
+      setHoveredFlowBinding(null);
+      setInteractiveScreenId(null);
+      setWalkthroughSteps(null);
+      setWalkthroughAutoPlay(false);
+      setActivePlatform(nextPlatform);
+    },
+    [activePlatform, setActivePlatform],
+  );
 
   const zoomToScreen = useCallback(
     (screenId: string) => {
@@ -317,8 +390,8 @@ export function App() {
 
   const startWalkthrough = useCallback(
     (seedNodeId: string) => {
-      if (!workspace) return;
-      const steps = buildWalkthroughSteps(workspace.model, seedNodeId);
+      if (!effectiveModel) return;
+      const steps = buildWalkthroughSteps(effectiveModel, seedNodeId);
       if (steps.length === 0) return;
       setLayer("all");
       setWalkthroughSteps(steps);
@@ -328,7 +401,7 @@ export function App() {
       setCommentsOpen(false);
       setDesignOpen(false);
     },
-    [workspace],
+    [effectiveModel],
   );
 
   useEffect(() => {
@@ -346,15 +419,14 @@ export function App() {
   }, [walkthroughAutoPlay, walkthroughSteps]);
 
   const commentsByScreen = useMemo(() => {
-    const map: Record<string, FlowComment[]> = {};
-    if (!workspace) return map;
-    for (const c of workspace.comments) {
+    const map: Record<string, ReviewComment[]> = {};
+    for (const c of comments) {
       if (!c.screenId) continue;
       if (!map[c.screenId]) map[c.screenId] = [];
       map[c.screenId].push(c);
     }
     return map;
-  }, [workspace?.comments]);
+  }, [comments]);
 
   const [lastTriggeredNodeId, setLastTriggeredNodeId] = useState<string | null>(null);
   const triggerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -465,28 +537,34 @@ export function App() {
     }
 
     const seeds: string[] = [];
-    if (hoveredDom) {
+    if (hoveredFlowBinding) {
+      seeds.push(hoveredFlowBinding.nodeId);
+    } else if (hoveredDom) {
       if (hoveredDom.commandId) seeds.push(hoveredDom.commandId);
       if (hoveredDom.viewId) seeds.push(hoveredDom.viewId);
       if (hoveredDom.flowId) {
         const matched = nodeNameByFlowIdByScreen[hoveredDom.screenId]?.[hoveredDom.flowId];
         if (matched) seeds.push(matched.nodeId);
       }
+    } else if (hoveredEventNodeId) {
+      seeds.push(hoveredEventNodeId);
+    } else if (selectedEventNodeId) {
+      seeds.push(selectedEventNodeId);
+    } else if (lastTriggeredNodeId) {
+      seeds.push(lastTriggeredNodeId);
     }
-    if (hoveredEventNodeId) seeds.push(hoveredEventNodeId);
-    if (selectedEventNodeId) seeds.push(selectedEventNodeId);
-    if (lastTriggeredNodeId) seeds.push(lastTriggeredNodeId);
 
-    if (seeds.length === 0) return null;
-    const sub = collectCausalSubgraph(workspace.model, seeds);
+    if (seeds.length === 0 || !effectiveModel) return null;
+    const sub = collectForwardSubgraph(effectiveModel, seeds);
     return {
       ...sub,
       visitedNodeIds: null as Set<string> | null,
       visitedEdgeIds: null as Set<string> | null,
     };
   }, [
-    workspace,
+    effectiveModel,
     walkthroughState,
+    hoveredFlowBinding,
     hoveredDom,
     hoveredEventNodeId,
     selectedEventNodeId,
@@ -494,26 +572,51 @@ export function App() {
     nodeNameByFlowIdByScreen,
   ]);
 
+  const focusedDomWires = useMemo<FocusedDomWire[]>(() => {
+    if (!effectiveModel || layer !== "all") return [];
+
+    if (walkthroughState) {
+      const nodeId = walkthroughState.current.nodeIds[0];
+      if (!nodeId) return [];
+      return walkthroughState.current.domBindings.map((binding) => ({ nodeId, binding }));
+    }
+
+    if (hoveredFlowBinding) {
+      const node = effectiveModel.nodes.find((n) => n.id === hoveredFlowBinding.nodeId);
+      const binding = node?.domBindings.find(
+        (b) => b.screenId === hoveredFlowBinding.screenId && b.flowId === hoveredFlowBinding.flowId,
+      );
+      return binding ? [{ nodeId: hoveredFlowBinding.nodeId, binding }] : [];
+    }
+
+    const focusNodeId = hoveredEventNodeId ?? selectedEventNodeId ?? lastTriggeredNodeId;
+    if (focusNodeId) {
+      const node = effectiveModel.nodes.find((n) => n.id === focusNodeId);
+      if (!node) return [];
+      return node.domBindings.map((binding) => ({ nodeId: node.id, binding }));
+    }
+
+    return [];
+  }, [
+    effectiveModel,
+    layer,
+    walkthroughState,
+    hoveredFlowBinding,
+    hoveredEventNodeId,
+    selectedEventNodeId,
+    lastTriggeredNodeId,
+  ]);
+
   const highlightedFlowIdsByScreen = useMemo(() => {
     const out: Record<string, string[]> = {};
-    if (!workspace) return out;
-    if (walkthroughState) {
-      for (const b of walkthroughState.current.domBindings) {
-        if (!out[b.screenId]) out[b.screenId] = [];
-        if (!out[b.screenId].includes(b.flowId)) out[b.screenId].push(b.flowId);
-      }
-      return out;
-    }
-    if (!activeSubgraph) return out;
-    for (const node of workspace.model.nodes) {
-      if (!activeSubgraph.nodeIds.has(node.id)) continue;
-      for (const b of node.domBindings) {
-        if (!out[b.screenId]) out[b.screenId] = [];
-        if (!out[b.screenId].includes(b.flowId)) out[b.screenId].push(b.flowId);
+    for (const item of focusedDomWires) {
+      if (!out[item.binding.screenId]) out[item.binding.screenId] = [];
+      if (!out[item.binding.screenId].includes(item.binding.flowId)) {
+        out[item.binding.screenId].push(item.binding.flowId);
       }
     }
     return out;
-  }, [workspace, walkthroughState, activeSubgraph]);
+  }, [focusedDomWires]);
 
   const isCanvasReady = Boolean(workspace && boardLayout);
 
@@ -659,8 +762,6 @@ export function App() {
         setInteractiveScreenId(null);
       } else if (key === "x") {
         setXray((v) => !v);
-      } else if (key === "r" && !e.metaKey && !e.ctrlKey) {
-        void refresh(false).then(() => showToast("已刷新工作区"));
       } else if (e.shiftKey && e.key === "!") {
         e.preventDefault();
         zoomToFitAll();
@@ -696,8 +797,6 @@ export function App() {
     selectedScreenId,
     selectedBoard,
     walkthroughSteps,
-    refresh,
-    showToast,
   ]);
 
   const startCanvasPan = (e: React.PointerEvent) => {
@@ -811,51 +910,39 @@ export function App() {
     if (!draftCommentAnchor) return;
     const now = new Date().toISOString();
     const id = `cmt-${Date.now().toString(36)}`;
-    let newComment: FlowComment;
+    let nextComment: ReviewComment;
 
     if ("kind" in draftCommentAnchor) {
       if (draftCommentAnchor.kind === "hotspot") {
-        newComment = {
+        nextComment = {
           id,
           targetType: "hotspot",
           hotspotId: draftCommentAnchor.hotspot.id,
           eventNodeId: draftCommentAnchor.hotspot.targetNodeId,
           category,
-          status: "open",
-          messages: [
-            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
-          ],
+          body,
           createdAt: now,
-          updatedAt: now,
         };
       } else if (draftCommentAnchor.kind === "design_system") {
-        newComment = {
+        nextComment = {
           id,
           targetType: "design_system",
           category,
-          status: "open",
-          messages: [
-            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
-          ],
+          body,
           createdAt: now,
-          updatedAt: now,
         };
       } else {
-        newComment = {
+        nextComment = {
           id,
           targetType: "event_node",
           eventNodeId: draftCommentAnchor.eventNodeId,
           category,
-          status: "open",
-          messages: [
-            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
-          ],
+          body,
           createdAt: now,
-          updatedAt: now,
         };
       }
     } else {
-      newComment = {
+      nextComment = {
         id,
         targetType: "dom",
         screenId: draftCommentAnchor.screenId,
@@ -864,16 +951,12 @@ export function App() {
         elementTag: draftCommentAnchor.tag,
         elementText: draftCommentAnchor.text,
         category,
-        status: "open",
-        messages: [
-          { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
-        ],
+        body,
         createdAt: now,
-        updatedAt: now,
       };
     }
 
-    void createComment(newComment);
+    addComment(nextComment);
     setDraftCommentAnchor(null);
     setActiveCommentId(id);
     setTool("select");
@@ -881,6 +964,10 @@ export function App() {
   };
 
   const focusDomBinding = (screenId: string, flowId: string) => {
+    const targetScreen = workspace?.screens.find((s) => s.id === screenId);
+    if (targetScreen && targetScreen.platform !== activePlatform) {
+      handleSwitchPlatform(targetScreen.platform);
+    }
     setSelectedScreenId(screenId);
     zoomToScreen(screenId);
     iframeMapRef.current[screenId]?.contentWindow?.postMessage(
@@ -889,12 +976,16 @@ export function App() {
     );
   };
 
-  const focusComment = (comment: FlowComment) => {
+  const focusComment = (comment: ReviewComment) => {
     setActiveCommentId(comment.id);
     setCommentsOpen(true);
     setDesignOpen(false);
     setSelectedEventNodeId(null);
     if (comment.screenId) {
+      const targetScreen = workspace?.screens.find((s) => s.id === comment.screenId);
+      if (targetScreen && targetScreen.platform !== activePlatform) {
+        handleSwitchPlatform(targetScreen.platform);
+      }
       setSelectedScreenId(comment.screenId);
       zoomToScreen(comment.screenId);
       if (comment.selector) {
@@ -921,13 +1012,12 @@ export function App() {
           fontSize: 13,
         }}
       >
-        {errorMessage ? `加载失败：${errorMessage}` : "正在加载工作区..."}
+        正在加载工作区...
       </div>
     );
   }
 
   const effectiveTool = spacePanning ? "pan" : tool;
-  const openCommentsCount = workspace.comments.filter((c) => c.status === "open").length;
   const errorIssues = (workspace.issues ?? []).filter((i) => i.severity === "error");
   const selectedEventNode = selectedEventNodeId
     ? (workspace.model.nodes.find((n) => n.id === selectedEventNodeId) ?? null)
@@ -1019,7 +1109,7 @@ export function App() {
               }}
               onToggleXRay={() => setXray((v) => !v)}
               onFocusScreen={() => zoomToScreen(geom.screen.id)}
-              onHoverFlowNode={setHoveredEventNodeId}
+              onHoverFlowBinding={setHoveredFlowBinding}
               onSelectFlowNode={(nodeId) => {
                 setSelectedEventNodeId(nodeId);
                 setSelectedBoard(true);
@@ -1029,7 +1119,7 @@ export function App() {
               }}
               onTriggerWalkthrough={startWalkthrough}
               onSelectComment={(cid) => {
-                const found = workspace.comments.find((c) => c.id === cid);
+                const found = comments.find((c) => c.id === cid);
                 if (found) focusComment(found);
               }}
               onRegisterIframe={registerIframe}
@@ -1040,7 +1130,7 @@ export function App() {
           <EventModelBoard
             model={effectiveModel}
             layout={boardLayout}
-            comments={workspace.comments}
+            comments={comments}
             isSelected={selectedBoard}
             xray={xray}
             isCommentMode={effectiveTool === "comment"}
@@ -1088,7 +1178,7 @@ export function App() {
             activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
             activeEdgeIds={activeSubgraph ? activeSubgraph.edgeIds : null}
             visitedEdgeIds={activeSubgraph ? activeSubgraph.visitedEdgeIds : null}
-            showAllDomWires={xray && layer === "all"}
+            focusedDomWires={focusedDomWires}
             isPulsing={Boolean(walkthroughState)}
           />
         )}
@@ -1102,7 +1192,7 @@ export function App() {
           top: 14,
           left: 16,
           height: 42,
-          padding: "0 8px 0 10px",
+          padding: "0 14px 0 10px",
           display: "flex",
           alignItems: "center",
           gap: 9,
@@ -1134,18 +1224,44 @@ export function App() {
         >
           {workspace.project.name}
         </span>
-        <button
-          type="button"
-          className="icon-btn"
-          style={{ width: 28, height: 28 }}
-          data-tip="刷新工作区 (R)"
-          data-tip-side="bottom"
-          onClick={() => {
-            void refresh(false).then(() => showToast("已刷新工作区"));
-          }}
-        >
-          <RefreshCw size={13} style={{ opacity: status === "loading" ? 0.5 : 1 }} />
-        </button>
+        {availablePlatforms.length > 1 && (
+          <>
+            <span style={{ width: 1, height: 16, background: "var(--chrome-border)" }} />
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+              {availablePlatforms.map((platformId) => {
+                const { label, Icon } = PLATFORM_META[platformId];
+                const isActive = platformId === activePlatform;
+                return (
+                  <button
+                    key={platformId}
+                    type="button"
+                    data-tip={`切换至${label}`}
+                    data-tip-side="bottom"
+                    onClick={() => handleSwitchPlatform(platformId)}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      height: 28,
+                      padding: "0 9px",
+                      borderRadius: 999,
+                      border: "none",
+                      cursor: "pointer",
+                      fontSize: 12,
+                      fontWeight: 500,
+                      background: isActive ? "var(--ink)" : "transparent",
+                      color: isActive ? "var(--chrome-solid)" : "var(--ink-secondary)",
+                      transition: "background 120ms ease, color 120ms ease",
+                    }}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
         {errorIssues.length > 0 && (
           <span
             data-tip={`${errorIssues[0].file}: ${errorIssues[0].message}`}
@@ -1264,7 +1380,7 @@ export function App() {
             }}
           >
             <MessageSquare size={16} />
-            {openCommentsCount > 0 && (
+            {comments.length > 0 && (
               <span
                 className="tabular"
                 style={{
@@ -1283,7 +1399,7 @@ export function App() {
                   placeItems: "center",
                 }}
               >
-                {openCommentsCount}
+                {comments.length}
               </span>
             )}
           </button>
@@ -1299,7 +1415,7 @@ export function App() {
         >
           <FileOutput size={14} />
           <span>导出反馈</span>
-          {openCommentsCount > 0 && (
+          {comments.length > 0 && (
             <span
               className="tabular"
               style={{
@@ -1309,7 +1425,7 @@ export function App() {
                 fontSize: 11,
               }}
             >
-              {openCommentsCount}
+              {comments.length}
             </span>
           )}
         </button>
@@ -1522,7 +1638,7 @@ export function App() {
 
       {commentsOpen && (
         <CommentDrawer
-          comments={workspace.comments}
+          comments={comments}
           activeCommentId={activeCommentId}
           draftAnchor={draftCommentAnchor}
           onClose={() => {
@@ -1531,20 +1647,20 @@ export function App() {
           }}
           onSelectComment={focusComment}
           onCreateComment={handleCreateComment}
-          onReplyComment={(cid, body) => {
-            void replyComment(cid, body);
-          }}
-          onToggleResolve={(cid) => {
-            void toggleResolveComment(cid);
-          }}
           onDeleteComment={(cid) => {
-            void deleteComment(cid);
+            deleteComment(cid);
             if (activeCommentId === cid) setActiveCommentId(null);
             showToast("已删除批注", {
               label: "撤销",
-              onClick: () => {
-                void undoComments();
-              },
+              onClick: undoComments,
+            });
+          }}
+          onClearComments={() => {
+            clearComments();
+            setActiveCommentId(null);
+            showToast("已清空批注", {
+              label: "撤销",
+              onClick: undoComments,
             });
           }}
           onCancelDraft={() => setDraftCommentAnchor(null)}
@@ -1568,8 +1684,13 @@ export function App() {
       {paletteOpen && (
         <CommandPalette
           workspace={workspace}
+          comments={comments}
           onClose={() => setPaletteOpen(false)}
           onSelectScreen={(sid) => {
+            const target = workspace.screens.find((s) => s.id === sid);
+            if (target && target.platform !== activePlatform) {
+              handleSwitchPlatform(target.platform);
+            }
             setSelectedScreenId(sid);
             zoomToScreen(sid);
           }}
@@ -1579,7 +1700,7 @@ export function App() {
             setDesignOpen(false);
           }}
           onSelectComment={(cid) => {
-            const c = workspace.comments.find((item) => item.id === cid);
+            const c = comments.find((item) => item.id === cid);
             if (c) focusComment(c);
           }}
           onOpenGlossaryTerm={(term) => {
@@ -1600,7 +1721,8 @@ export function App() {
 
       {feedbackModalOpen && (
         <AgentSyncModal
-          openCommentsCount={openCommentsCount}
+          markdown={feedbackMarkdown}
+          commentsCount={comments.length}
           onClose={() => setFeedbackModalOpen(false)}
         />
       )}

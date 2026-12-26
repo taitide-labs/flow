@@ -1,3 +1,3 @@
 - mise 是统一命令网关，所有校验与构建任务通过 `mise run <task>` 调度；非必要不阅读工具链配置文件。
-- 源码文件严禁保留代码注释；架构与设计权衡决策统一记录在 `docs/adr/`。
-- 画布前端遵循单写入者原则，仅通过 `/api/comments` 变更批注数据，禁止写回 `.flow/project.json`、`tokens.json`、`model.json` 或 `glossary.json`。
+- 源码文件保持零代码注释；架构与设计权衡决策统一记录在 `docs/adr/`。
+- Flow 为纯静态单文件画布编译器，设计资产真源位于 `.flow/`，评审反馈以画布导出的 Markdown 为唯一载体。

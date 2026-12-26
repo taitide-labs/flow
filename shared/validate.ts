@@ -1,5 +1,12 @@
 import type { FlowWorkspace, ValidationIssue } from "./types.js";
 
+const VALID_PLATFORMS = new Set(["web", "mobile", "desktop"]);
+const VALID_LAYOUTS = new Set(["app", "page"]);
+const VALID_VIEWPORTS = new Set(["phone", "tablet", "laptop", "wide"]);
+const VALID_ROLES = new Set(["trigger", "view"]);
+const VALID_PATTERNS = new Set(["state_change", "state_view", "automation", "translation"]);
+const VALID_KINDS = new Set(["command", "event", "read_model", "automation"]);
+
 function extractFlowIds(html: string): Set<string> {
   const ids = new Set<string>();
   const regex = /data-flow-id\s*=\s*["']([^"']+)["']/g;
@@ -26,11 +33,37 @@ export function validateWorkspace(workspace: FlowWorkspace): ValidationIssue[] {
     const file = `.flow/${screen.file}`;
     flowIdsByScreen.set(screen.id, extractFlowIds(screen.html));
 
+    if (!VALID_PLATFORMS.has(screen.platform)) {
+      issues.push({
+        severity: "error",
+        file: ".flow/project.json",
+        message: `Screen "${screen.id}" has invalid platform "${screen.platform}".`,
+      });
+    }
+
+    if (!VALID_LAYOUTS.has(screen.layout)) {
+      issues.push({
+        severity: "error",
+        file: ".flow/project.json",
+        message: `Screen "${screen.id}" has invalid layout "${screen.layout}".`,
+      });
+    }
+
+    for (const vp of screen.viewports) {
+      if (!VALID_VIEWPORTS.has(vp)) {
+        issues.push({
+          severity: "error",
+          file: ".flow/project.json",
+          message: `Screen "${screen.id}" has invalid viewport "${vp}".`,
+        });
+      }
+    }
+
     if (/<!doctype\s+html/i.test(screen.html) || /<html[\s>]/i.test(screen.html)) {
       issues.push({
         severity: "warning",
         file,
-        message: "Screen HTML should be a fragment without <!DOCTYPE> or <html> wrapper.",
+        message: "Screen HTML should be a fragment without document wrapper tags.",
       });
     }
 
@@ -57,6 +90,13 @@ export function validateWorkspace(workspace: FlowWorkspace): ValidationIssue[] {
   const nodeIds = new Set(workspace.model.nodes.map((n) => n.id));
 
   for (const slice of workspace.model.slices) {
+    if (!VALID_PATTERNS.has(slice.pattern)) {
+      issues.push({
+        severity: "error",
+        file: ".flow/model.json",
+        message: `Slice "${slice.id}" has invalid pattern "${slice.pattern}".`,
+      });
+    }
     for (const sid of slice.screenIds) {
       if (!screenById.has(sid)) {
         issues.push({
@@ -69,6 +109,13 @@ export function validateWorkspace(workspace: FlowWorkspace): ValidationIssue[] {
   }
 
   for (const node of workspace.model.nodes) {
+    if (!VALID_KINDS.has(node.kind)) {
+      issues.push({
+        severity: "error",
+        file: ".flow/model.json",
+        message: `Node "${node.id}" has invalid kind "${node.kind}".`,
+      });
+    }
     if (!sliceIds.has(node.sliceId)) {
       issues.push({
         severity: "error",
@@ -77,6 +124,13 @@ export function validateWorkspace(workspace: FlowWorkspace): ValidationIssue[] {
       });
     }
     for (const binding of node.domBindings) {
+      if (!VALID_ROLES.has(binding.role)) {
+        issues.push({
+          severity: "error",
+          file: ".flow/model.json",
+          message: `Node "${node.id}" binding "${binding.flowId}" has invalid role "${binding.role}".`,
+        });
+      }
       const screen = screenById.get(binding.screenId);
       if (!screen) {
         issues.push({

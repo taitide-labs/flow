@@ -1,15 +1,6 @@
 import React, { useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Crosshair,
-  Palette,
-  RotateCcw,
-  Send,
-  Trash2,
-  X,
-} from "lucide-react";
-import type { CommentCategory, EventHotspot, FlowComment, HoveredDomInfo } from "@shared/types";
+import { AlertTriangle, Crosshair, Palette, Send, Trash2, X } from "lucide-react";
+import type { CommentCategory, EventHotspot, HoveredDomInfo, ReviewComment } from "@shared/types";
 
 export type CommentDraftAnchor =
   | HoveredDomInfo
@@ -18,15 +9,14 @@ export type CommentDraftAnchor =
   | { kind: "design_system" };
 
 interface CommentDrawerProps {
-  comments: FlowComment[];
+  comments: ReviewComment[];
   activeCommentId: string | null;
   draftAnchor: CommentDraftAnchor | null;
   onClose: () => void;
-  onSelectComment: (comment: FlowComment) => void;
+  onSelectComment: (comment: ReviewComment) => void;
   onCreateComment: (category: CommentCategory, body: string) => void;
-  onReplyComment: (commentId: string, body: string) => void;
-  onToggleResolve: (commentId: string) => void;
   onDeleteComment: (commentId: string) => void;
+  onClearComments: () => void;
   onCancelDraft: () => void;
 }
 
@@ -120,33 +110,18 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   onClose,
   onSelectComment,
   onCreateComment,
-  onReplyComment,
-  onToggleResolve,
   onDeleteComment,
+  onClearComments,
   onCancelDraft,
 }) => {
-  const [filter, setFilter] = useState<"open" | "all">("open");
   const [draftCategory, setDraftCategory] = useState<CommentCategory>("decision");
   const [draftBody, setDraftBody] = useState("");
-  const [replyText, setReplyText] = useState("");
-
-  const visibleComments =
-    filter === "open"
-      ? comments.filter((c) => c.status === "open" || c.id === activeCommentId)
-      : comments;
 
   const submitDraft = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftBody.trim()) return;
     onCreateComment(draftCategory, draftBody.trim());
     setDraftBody("");
-  };
-
-  const submitReply = (e: React.FormEvent, commentId: string) => {
-    e.preventDefault();
-    if (!replyText.trim()) return;
-    onReplyComment(commentId, replyText.trim());
-    setReplyText("");
   };
 
   return (
@@ -172,50 +147,45 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 13.5, fontWeight: 600 }}>批注</span>
-          <div
-            style={{
-              display: "inline-flex",
-              background: "var(--chrome-hover)",
-              padding: 2,
-              borderRadius: 999,
-            }}
-          >
-            {(
-              [
-                { id: "open", label: "待修改" },
-                { id: "all", label: "全部" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                style={{
-                  border: "none",
-                  borderRadius: 999,
-                  padding: "2px 8px",
-                  fontSize: 11,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  background: filter === tab.id ? "var(--chrome-solid)" : "transparent",
-                  color: filter === tab.id ? "var(--ink)" : "var(--ink-muted)",
-                }}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          {comments.length > 0 && (
+            <span
+              className="tabular"
+              style={{
+                fontSize: 11,
+                color: "var(--ink-muted)",
+                background: "var(--chrome-hover)",
+                padding: "1px 7px",
+                borderRadius: 999,
+              }}
+            >
+              {comments.length}
+            </span>
+          )}
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          style={{ width: 28, height: 28 }}
-          onClick={onClose}
-          data-tip="关闭"
-          data-tip-side="bottom"
-        >
-          <X size={15} />
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {comments.length > 0 && (
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 28, height: 28, color: "var(--danger)" }}
+              onClick={onClearComments}
+              data-tip="清空全部"
+              data-tip-side="bottom"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 28, height: 28 }}
+            onClick={onClose}
+            data-tip="关闭"
+            data-tip-side="bottom"
+          >
+            <X size={15} />
+          </button>
+        </div>
       </div>
 
       {draftAnchor && (
@@ -296,7 +266,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submitDraft(e);
             }}
-            placeholder="写下修改意见或决策..."
+            placeholder="写下评审意见或决策..."
             rows={3}
             autoFocus
             style={{
@@ -318,13 +288,13 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               className="pill-btn is-primary"
               style={{ height: 28, padding: "0 11px", fontSize: 12 }}
             >
-              <Send size={12} /> 提交
+              <Send size={12} /> 添加
             </button>
           </div>
         </form>
       )}
 
-      {visibleComments.length === 0 ? (
+      {comments.length === 0 ? (
         <div
           style={{
             padding: "24px 12px",
@@ -336,7 +306,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           暂无批注
         </div>
       ) : (
-        visibleComments.map((comment) => {
+        comments.map((comment) => {
           const isActive = activeCommentId === comment.id;
           const anchorLabel =
             comment.targetType === "dom"
@@ -344,7 +314,7 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
               : comment.targetType === "hotspot"
                 ? `热点 · ${comment.hotspotId}`
                 : comment.targetType === "design_system"
-                  ? `设计规范 · tokens.json`
+                  ? "设计规范"
                   : `事件节点 · ${comment.eventNodeId}`;
 
           return (
@@ -358,9 +328,8 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 padding: 11,
                 display: "flex",
                 flexDirection: "column",
-                gap: 8,
+                gap: 7,
                 cursor: "pointer",
-                opacity: comment.status === "resolved" && !isActive ? 0.65 : 1,
               }}
             >
               <div
@@ -391,37 +360,13 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                       padding: "2px 6px",
                       borderRadius: 999,
                       background:
-                        comment.status === "resolved"
-                          ? "color-mix(in oklch, var(--success) 16%, transparent)"
-                          : comment.category === "decision"
-                            ? "var(--em-evt-bg)"
-                            : "var(--brand-soft)",
+                        comment.category === "decision" ? "var(--em-evt-bg)" : "var(--brand-soft)",
                       color:
-                        comment.status === "resolved"
-                          ? "var(--success)"
-                          : comment.category === "decision"
-                            ? "var(--em-evt-accent)"
-                            : "var(--brand)",
+                        comment.category === "decision" ? "var(--em-evt-accent)" : "var(--brand)",
                     }}
                   >
-                    {comment.status === "resolved" ? "已解决" : CATEGORY_LABEL[comment.category]}
+                    {CATEGORY_LABEL[comment.category]}
                   </span>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 24, height: 24 }}
-                    data-tip={comment.status === "open" ? "标记已解决" : "重新打开"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleResolve(comment.id);
-                    }}
-                  >
-                    {comment.status === "open" ? (
-                      <CheckCircle2 size={13} />
-                    ) : (
-                      <RotateCcw size={13} />
-                    )}
-                  </button>
                   <button
                     type="button"
                     className="icon-btn"
@@ -437,72 +382,16 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                {comment.messages.map((m) => (
-                  <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
-                      <strong
-                        style={{ color: m.author === "agent" ? "var(--brand)" : "var(--ink)" }}
-                      >
-                        {m.authorName}
-                      </strong>
-                      {m.author === "agent" && (
-                        <span
-                          className="mono"
-                          style={{
-                            fontSize: 9.5,
-                            color: "var(--brand)",
-                            background: "var(--brand-soft)",
-                            padding: "0 5px",
-                            borderRadius: 4,
-                          }}
-                        >
-                          AI
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 12.5,
-                        lineHeight: 1.55,
-                        color: "var(--ink-secondary)",
-                      }}
-                    >
-                      {m.body}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {isActive && (
-                <form
-                  onSubmit={(e) => submitReply(e, comment.id)}
-                  onClick={(e) => e.stopPropagation()}
-                  style={{ display: "flex", gap: 6, marginTop: 2 }}
-                >
-                  <input
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="补充说明..."
-                    style={{
-                      flex: 1,
-                      border: "1px solid var(--chrome-border)",
-                      background: "var(--chrome-hover)",
-                      borderRadius: 7,
-                      padding: "5px 9px",
-                      fontSize: 12,
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    className="pill-btn is-primary"
-                    style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}
-                  >
-                    回复
-                  </button>
-                </form>
-              )}
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 12.5,
+                  lineHeight: 1.55,
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                {comment.body}
+              </p>
             </div>
           );
         })

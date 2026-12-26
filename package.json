@@ -1,7 +1,7 @@
 {
   "name": "@taitide/flow",
   "version": "0.1.0",
-  "description": "Agent-native visual requirements, live responsive HTML prototype, and Event Modeling canvas.",
+  "description": "Agent-native visual requirements, live responsive HTML prototype, and Event Modeling static compiler.",
   "keywords": [
     "ai-agent",
     "event-modeling",
@@ -18,8 +18,8 @@
     "flow": "./dist-cli/flow.js"
   },
   "files": [
-    "dist",
-    "dist-cli",
+    "dist/template.html",
+    "dist-cli/flow.js",
     "skills",
     "README.md",
     "LICENSE"
@@ -29,10 +29,8 @@
     "access": "public"
   },
   "scripts": {
-    "dev": "bun run scripts/dev.ts",
-    "dev:web": "vite --port 5173",
-    "dev:server": "bun --watch cli/flow.ts dev --no-open",
-    "build:web": "vite build",
+    "dev": "vite --port 5173",
+    "build:web": "vite build && bun run scripts/bundle-template.ts",
     "build:cli": "bun build cli/flow.ts --target node --format esm --outfile dist-cli/flow.js",
     "build": "bun run build:web && bun run build:cli",
     "prepack": "bun run build",

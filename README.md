@@ -1,31 +1,31 @@
 # Flow
 
-面向人机协作的视觉化需求对齐、响应式原型与 Event Modeling 画布。
+面向人机协作的视觉化需求对齐、响应式原型与 Event Modeling 静态画布编译器。
 
-Flow 将产品需求、可交互 HTML 原型、设计令牌、领域事件模型与评审批注全部沉淀在项目根目录的 `.flow/` 纯文本目录中：AI 负责生成与迭代设计资产，人类在本地浏览器画布中按需切换三端视口体验原型、分步推演事件流并留下精准锚定批注。
+Flow 将产品需求、可交互 HTML 原型、设计令牌、领域事件模型与领域词典沉淀在项目根目录 `.flow/` 纯文本目录中，编译为单个自包含静态 HTML 画布。AI 负责编写与迭代 `.flow/`，人类在浏览器打开画布按平台与视口体验原型、推演事件流，并一键导出锚定 Markdown 反馈交回 AI。
 
 ## 特性
 
-- **三平台与按需响应式视口**：以 `platform`（`web`、`mobile`、`desktop`）、`viewports`（`phone`、`tablet`、`laptop`、`wide`）与 `layout`（`app`、`page`）正交描述屏幕，画布自动匹配设备外壳与高度模式。
-- **沙盒隔离与默认 Tailwind CSS**：每个屏幕运行在独立的 `sandbox="allow-scripts"` iframe 中，自动注入 Tailwind CSS v4 CDN 与 `.flow/tokens.json` 映射的主题令牌。
-- **界面与 Event Modeling 双向联动**：通过 `data-flow-id`、`data-flow-command`、`data-flow-view` 将界面元素与四层事件建模泳道连线，支持流程透视与分步推演。
-- **单写入者与高信噪比 AX 反馈**：画布仅增量写入 `.flow/comments.json` 并派生 `.flow/feedback.md`，每条意见附带隐藏 HTML 注释锚点供 AI 精准定位。
-- **零侵入 CLI 与轻量 Skill**：兼容 Node.js 与 Bun，无需污染业务仓库依赖。
+- **单文件静态编译**：`flow build` 将 `.flow/` 编译为独立的 `.flow/index.html`，双击直开或静态托管分享，零常驻服务与端口依赖。
+- **渐进式单平台画布与正交视口**：主画布每次聚焦单个平台（`web`、`mobile`、`desktop`）及其配套事件流，多平台按需在顶栏切换；单屏内按声明的 `viewports`（`phone`、`tablet`、`laptop`、`wide`）与 `layout`（`app`、`page`）验证响应式布局。
+- **沙盒隔离与默认 Tailwind CSS**：每个屏幕运行在独立的 `sandbox="allow-scripts"` iframe 内，自动注入 Tailwind CSS v4 CDN 与 `.flow/tokens.json` 映射的主题令牌。
+- **精准单向因果联动**：通过 `data-flow-id`、`data-flow-command`、`data-flow-view` 打通界面元素与四层 Event Modeling 泳道，悬停单元素精准聚焦下游因果链，支持分步推演与热点拍板。
+- **高信噪比 Markdown 反馈导出**：在浏览器内对 DOM 元素、事件节点、热点或设计规范留批注，一键复制携带隐藏锚点的 Markdown 直接贴回 AI 对话。
 
 ## 快速开始
 
-在任意项目根目录中初始化并启动画布：
+在任意项目根目录中初始化并编译打开画布：
 
 ```bash
 bunx @taitide/flow init --name "My App"
-bunx @taitide/flow dev
+bunx @taitide/flow open
 ```
 
 使用 Node.js 同样可用：
 
 ```bash
 npx @taitide/flow init --name "My App"
-npx @taitide/flow dev
+npx @taitide/flow open
 ```
 
 安装配套 Agent Skill 到当前项目：
@@ -34,16 +34,13 @@ npx @taitide/flow dev
 bunx @taitide/flow skill install
 ```
 
-## 常用命令
+## 命令
 
 ```bash
 flow init [--name "<name>"] [--force]
-flow dev [--port 4170] [--no-open]
 flow validate [--json]
-flow status [--json]
-flow comments [--open] [--json]
-flow comment resolve <id> --reply "<说明>"
-flow context [--json]
+flow build [--out <file>] [--open]
+flow open [--out <file>]
 flow skill path
 flow skill install [--dir <path>]
 ```

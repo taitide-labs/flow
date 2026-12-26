@@ -17,10 +17,10 @@ import {
   VIEWPORTS,
   type DesignTokens,
   type DeviceChrome,
-  type FlowComment,
   type FlowScreen,
   type HoveredDomInfo,
   type IframeDomRect,
+  type ReviewComment,
   type ViewportId,
 } from "@shared/types";
 import { buildScreenSrcDoc } from "@/runtime/iframeRuntime";
@@ -39,7 +39,7 @@ interface ScreenFrameProps {
   isSelected: boolean;
   isInteractive: boolean;
   zoom: number;
-  comments: FlowComment[];
+  comments: ReviewComment[];
   activeCommentId: string | null;
   hoveredDom: HoveredDomInfo | null;
   highlightedFlowIds: string[];
@@ -53,7 +53,9 @@ interface ScreenFrameProps {
   onToggleCommentMode: () => void;
   onToggleXRay: () => void;
   onFocusScreen: () => void;
-  onHoverFlowNode: (nodeId: string | null) => void;
+  onHoverFlowBinding: (
+    binding: { screenId: string; flowId: string; nodeId: string } | null,
+  ) => void;
   onSelectFlowNode: (nodeId: string) => void;
   onTriggerWalkthrough: (nodeId: string) => void;
   onSelectComment: (commentId: string) => void;
@@ -102,7 +104,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   onToggleCommentMode,
   onToggleXRay,
   onFocusScreen,
-  onHoverFlowNode,
+  onHoverFlowBinding,
   onSelectFlowNode,
   onTriggerWalkthrough,
   onSelectComment,
@@ -477,8 +479,10 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                 <div
                   key={`hotspot-bind-${flowId}`}
                   data-flow-bind-node={binding.nodeId}
-                  onMouseEnter={() => onHoverFlowNode(binding.nodeId)}
-                  onMouseLeave={() => onHoverFlowNode(null)}
+                  onMouseEnter={() =>
+                    onHoverFlowBinding({ screenId: screen.id, flowId, nodeId: binding.nodeId })
+                  }
+                  onMouseLeave={() => onHoverFlowBinding(null)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
                     onToggleInteract();
@@ -531,8 +535,10 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                 <button
                   key={flowId}
                   type="button"
-                  onMouseEnter={() => onHoverFlowNode(binding.nodeId)}
-                  onMouseLeave={() => onHoverFlowNode(null)}
+                  onMouseEnter={() =>
+                    onHoverFlowBinding({ screenId: screen.id, flowId, nodeId: binding.nodeId })
+                  }
+                  onMouseLeave={() => onHoverFlowBinding(null)}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (isCmd) onTriggerWalkthrough(binding.nodeId);
@@ -620,13 +626,12 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             const pinY = Math.min(frameHeight - 16, Math.max(16, rect.y + 2));
 
             const isActive = activeCommentId === comment.id;
-            const isResolved = comment.status === "resolved";
 
             return (
               <button
                 key={comment.id}
                 type="button"
-                aria-label={`批注 ${idx + 1}：${comment.messages[0]?.body ?? ""}`}
+                aria-label={`批注 ${idx + 1}：${comment.body}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectComment(comment.id);
@@ -641,11 +646,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                   height: isActive ? 26 : 22,
                   borderRadius: "50% 50% 50% 4px",
                   border: "2px solid #fff",
-                  background: isResolved
-                    ? "var(--success)"
-                    : comment.category === "decision"
-                      ? "var(--em-evt-accent)"
-                      : "var(--brand)",
+                  background:
+                    comment.category === "decision" ? "var(--em-evt-accent)" : "var(--brand)",
                   color: "#fff",
                   fontSize: 10.5,
                   fontWeight: 700,
