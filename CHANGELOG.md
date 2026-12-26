@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/taitide-labs/flow/compare/v0.1.0...v0.2.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* static single-file canvas compiler, progressive single-platform canvas, and forward causal focus
+
+### Features
+
+* static single-file canvas compiler, progressive single-platform canvas, and forward causal focus ([@superxxl](https://github.com/superxxl)) ([7d842e0](https://github.com/taitide-labs/flow/commit/7d842e07c8fe95c0d71c47b495609084e79c2878))
+
 ## 0.1.0 (2026-12-26)
 
 
