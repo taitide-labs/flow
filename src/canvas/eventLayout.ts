@@ -56,20 +56,12 @@ const LANE_H_COMMAND = 102;
 const LANE_H_READ_MODEL = 102;
 const STREAM_H = 98;
 
-/**
- * 标准 Adam Dymitruk Event Modeling 四层泳道布局：
- * 1. 顶层：自动化（系统触发者，与上方 UI 界面并列位于触发边界）
- * 2. 命令层（蓝）：写操作指令，严格向下产生领域事件
- * 3. 视图层（绿）：读模型投影，严格承接事件并向上反馈给界面或自动化队列
- * 4. 领域事件层（橙）：按聚合/事件流拆分为多条水平子泳道
- */
 export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
-  const orderedSlices = [...model.slices].sort((a, b) => a.order - b.order);
+  const orderedSlices = model.slices.toSorted((a, b) => a.order - b.order);
   const originX = model.x;
   const originY = model.y;
   const scale = Math.min(1.85, Math.max(0.65, model.scale ?? 1));
 
-  // 按当前独立拉伸比例计算卡宽与间距，保证连线坐标与视觉完全一致、绝不重叠
   const cardW = Math.round(CARD_W * scale);
   const cardH = Math.round(CARD_H * scale);
   const cardGapX = Math.round(CARD_GAP_X * scale);
@@ -83,7 +75,6 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
   const laneHRm = Math.round(LANE_H_READ_MODEL * scale);
   const streamH = Math.round(STREAM_H * scale);
 
-  // 收集底层领域事件的有序事件流泳道
   const streamNames: string[] = [];
   for (const n of model.nodes) {
     if (n.kind !== "event") continue;
@@ -135,11 +126,14 @@ export function computeEventBoardLayout(model: EventModel): EventBoardLayout {
       eventsByStream[sName].push(ev);
     }
 
-    const maxStreamCols = Math.max(
+    const maxStreamCols = Math.max(1, ...Object.values(eventsByStream).map((arr) => arr.length));
+    const maxCols = Math.max(
       1,
-      ...Object.values(eventsByStream).map((arr) => arr.length),
+      automations.length,
+      commands.length,
+      readModels.length,
+      maxStreamCols,
     );
-    const maxCols = Math.max(1, automations.length, commands.length, readModels.length, maxStreamCols);
 
     const sliceW = slicePadX * 2 + maxCols * cardW + (maxCols - 1) * cardGapX;
     slices[slice.id] = {
@@ -254,10 +248,6 @@ const KIND_BADGE: Record<EventNodeKind, string> = {
   automation: "自动化",
 };
 
-/**
- * 从任意触发命令出发，按标准 Event Modeling 因果层级生成「一步一步」可读的交互推演序列。
- * 每一层推进都清晰呈现：界面触发 → 命令 → 领域事件 → 视图/待办队列 → 自动化 → 下游动作 → 界面回显。
- */
 export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): WalkthroughStep[] {
   const nodeById: Record<string, EventNode> = {};
   for (const n of model.nodes) nodeById[n.id] = n;
@@ -269,7 +259,6 @@ export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): Wa
     steps.push({ ...step, index: steps.length });
   };
 
-  // 第 1 步：如果有绑定界面触发元素，先高亮界面上的按钮
   const triggerBindings = seed.domBindings.filter((b) => b.role === "trigger");
   if (triggerBindings.length > 0) {
     const labels = triggerBindings.map((b) => `「${b.label ?? b.flowId}」`).join(" / ");
@@ -284,13 +273,11 @@ export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): Wa
     });
   }
 
-  // 按广度优先分层推进（限制深度与避免循环，如驳回回流待推理队列时不死循环）
   const visited = new Set<string>([seed.id]);
   let frontier: { nodeId: string; viaEdgeIds: string[] }[] = [{ nodeId: seed.id, viaEdgeIds: [] }];
   const uiViewBindingsCollected: { binding: DomBinding; nodeId: string }[] = [];
 
   for (let depth = 0; depth < 8 && frontier.length > 0; depth++) {
-    // 同一层按节点类型分组或单节点展示，保证每一步语义单一清晰
     const byKind = new Map<EventNodeKind, { nodes: EventNode[]; edgeIds: string[] }>();
     for (const item of frontier) {
       const node = nodeById[item.nodeId];
@@ -325,7 +312,6 @@ export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): Wa
       });
     }
 
-    // 收集下一跳前沿
     const nextMap = new Map<string, string[]>();
     for (const item of frontier) {
       for (const edge of model.edges) {
@@ -343,7 +329,6 @@ export function buildWalkthroughSteps(model: EventModel, seedNodeId: string): Wa
     }
   }
 
-  // 最后一步：如果下游视图投影回界面区域，明确展示界面回显闭环
   if (uiViewBindingsCollected.length > 0) {
     const uniqueBindings: DomBinding[] = [];
     const seen = new Set<string>();

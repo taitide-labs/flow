@@ -3,19 +3,17 @@
   "name": "Agent Harness",
   "summary": "多端响应式智能体工作台，通过实时 HTML 原型与标准事件建模完成人机需求决策对齐。",
   "updatedAt": "2026-12-26T09:16:20.256Z",
-  "designSystemPosition": {
-    "x": 1440,
-    "y": 80
-  },
   "screens": [
     {
       "id": "workspace-main",
       "title": "主工作台",
       "route": "/sessions/:id",
-      "description": "三栏主界面：左侧对话列表、中间对话记录与输入、右侧代码差异与终端；支持一键切换移动端/平板/桌面端/宽屏形态。",
+      "description": "三栏主界面：左侧对话列表、中间对话记录与输入、右侧代码差异与终端。",
       "file": "screens/workspace-main.html",
-      "breakpoint": "wide",
-      "deviceChrome": "browser",
+      "platform": "web",
+      "layout": "app",
+      "viewports": ["phone", "tablet", "laptop", "wide"],
+      "defaultViewport": "wide",
       "shell": "shared",
       "x": 460,
       "y": 0

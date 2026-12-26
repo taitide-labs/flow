@@ -1,4 +1,4 @@
-import type { DesignTokens, RadiusScale } from "./types";
+import type { DesignTokens, RadiusScale } from "./types.js";
 
 export interface AccentPreset {
   name: string;
@@ -25,14 +25,56 @@ export function buildPalette(
 
   const neutrals = {
     zinc: isDark
-      ? { bg: "#0B0C0E", surface: "#131519", subtle: "#1B1E24", border: "#262A32", text: "#F4F5F7", muted: "#8E96A4" }
-      : { bg: "#FFFFFF", surface: "#FAFAFB", subtle: "#F3F4F6", border: "#E5E7EB", text: "#111318", muted: "#6B7280" },
+      ? {
+          bg: "#0B0C0E",
+          surface: "#131519",
+          subtle: "#1B1E24",
+          border: "#262A32",
+          text: "#F4F5F7",
+          muted: "#8E96A4",
+        }
+      : {
+          bg: "#FFFFFF",
+          surface: "#FAFAFB",
+          subtle: "#F3F4F6",
+          border: "#E5E7EB",
+          text: "#111318",
+          muted: "#6B7280",
+        },
     slate: isDark
-      ? { bg: "#0B1120", surface: "#111827", subtle: "#1E293B", border: "#293548", text: "#F8FAFC", muted: "#94A3B8" }
-      : { bg: "#FFFFFF", surface: "#F8FAFC", subtle: "#F1F5F9", border: "#E2E8F0", text: "#0F172A", muted: "#64748B" },
+      ? {
+          bg: "#0B1120",
+          surface: "#111827",
+          subtle: "#1E293B",
+          border: "#293548",
+          text: "#F8FAFC",
+          muted: "#94A3B8",
+        }
+      : {
+          bg: "#FFFFFF",
+          surface: "#F8FAFC",
+          subtle: "#F1F5F9",
+          border: "#E2E8F0",
+          text: "#0F172A",
+          muted: "#64748B",
+        },
     stone: isDark
-      ? { bg: "#100F0E", surface: "#1A1816", subtle: "#24211E", border: "#302C28", text: "#FAF9F7", muted: "#A19B93" }
-      : { bg: "#FFFEFC", surface: "#FAF8F5", subtle: "#F3F0EA", border: "#E7E2DA", text: "#1C1917", muted: "#78716C" },
+      ? {
+          bg: "#100F0E",
+          surface: "#1A1816",
+          subtle: "#24211E",
+          border: "#302C28",
+          text: "#FAF9F7",
+          muted: "#A19B93",
+        }
+      : {
+          bg: "#FFFEFC",
+          surface: "#FAF8F5",
+          subtle: "#F3F0EA",
+          border: "#E7E2DA",
+          text: "#1C1917",
+          muted: "#78716C",
+        },
   }[neutralTint];
 
   const effectiveAccent = isDark && accent.toLowerCase() === "#18181b" ? "#F4F4F5" : accent;
@@ -46,7 +88,13 @@ export function buildPalette(
     text: neutrals.text,
     textMuted: neutrals.muted,
     accent: effectiveAccent,
-    accentSoft: preset ? (isDark ? preset.softDark : preset.softLight) : isDark ? "#1E293B" : "#EFF6FF",
+    accentSoft: preset
+      ? isDark
+        ? preset.softDark
+        : preset.softLight
+      : isDark
+        ? "#1E293B"
+        : "#EFF6FF",
     accentFg: effectiveAccentFg,
     success: isDark ? "#34D399" : "#059669",
     warning: isDark ? "#FBBF24" : "#D97706",
@@ -60,11 +108,6 @@ export function radiusToPx(scale: RadiusScale): { sm: string; md: string; lg: st
   return { sm: "5px", md: "8px", lg: "12px" };
 }
 
-/**
- * Generates the shared Design System stylesheet automatically injected into every screen iframe.
- * This lets external AI agents write concise semantic HTML fragments without duplicating CSS resets,
- * color variables, typography, or UI primitive styles.
- */
 export function compileTokensCss(tokens: DesignTokens): string {
   const r = radiusToPx(tokens.radius);
   const p = tokens.palette;
@@ -115,7 +158,6 @@ code, pre, .fl-mono {
 }
 .fl-num { font-variant-numeric: tabular-nums; }
 
-/* Shared semantic primitives so AI agents stay concise and consistent */
 .fl-btn {
   display: inline-flex;
   align-items: center;
@@ -205,5 +247,29 @@ code, pre, .fl-mono {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fl-muted) 28%, transparent); border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fl-muted) 48%, transparent); }
+`.trim();
+}
+
+export function compileTailwindThemeCss(): string {
+  return `
+@theme {
+  --color-bg: var(--fl-bg);
+  --color-surface: var(--fl-surface);
+  --color-surface-subtle: var(--fl-surface-subtle);
+  --color-border: var(--fl-border);
+  --color-ink: var(--fl-text);
+  --color-muted: var(--fl-muted);
+  --color-accent: var(--fl-accent);
+  --color-accent-soft: var(--fl-accent-soft);
+  --color-accent-fg: var(--fl-accent-fg);
+  --color-success: var(--fl-success);
+  --color-warning: var(--fl-warning);
+  --color-danger: var(--fl-danger);
+  --radius-sm: var(--fl-radius-sm);
+  --radius-md: var(--fl-radius-md);
+  --radius-lg: var(--fl-radius-lg);
+  --font-sans: var(--fl-font-sans);
+  --font-mono: var(--fl-font-mono);
+}
 `.trim();
 }

@@ -19,11 +19,6 @@ const DENSITY_LABEL: Record<DesignTokens["density"], string> = {
   comfortable: "舒适",
 };
 
-/**
- * 统一设计规范只读投射面板：
- * 展示 AI 当前在 .flow/tokens.json 中定义的视觉语言（色彩、字体、圆角与基础组件），
- * 人类不手工调色，若需切换风格（如 Liquid Glass / Material Design）直接提评审意见交给 AI 重构。
- */
 export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
   tokens,
   onClose,
@@ -58,20 +53,44 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 600 }}>
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            fontSize: 13.5,
+            fontWeight: 600,
+          }}
+        >
           <Palette size={15} style={{ color: "var(--brand)" }} />
           <span>设计规范 · {tokens.name}</span>
         </div>
-        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} data-tip="关闭" data-tip-side="bottom">
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 28, height: 28 }}
+          onClick={onClose}
+          data-tip="关闭"
+          data-tip-side="bottom"
+        >
           <X size={15} />
         </button>
       </div>
 
-      {/* 核心色板只读投影 */}
       <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11.5, color: "var(--ink-muted)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            fontSize: 11.5,
+            color: "var(--ink-muted)",
+          }}
+        >
           <span style={{ fontWeight: 600 }}>语义色板</span>
-          <span>{tokens.mode === "dark" ? "深色模式" : "浅色模式"} · {tokens.accentName}</span>
+          <span>
+            {tokens.mode === "dark" ? "深色模式" : "浅色模式"} · {tokens.accentName}
+          </span>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 7 }}>
           {swatches.map((s) => (
@@ -84,25 +103,62 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
                 overflow: "hidden",
               }}
             >
-              <div style={{ height: 28, background: s.hex, borderBottom: "1px solid var(--chrome-border)" }} />
+              <div
+                style={{
+                  height: 28,
+                  background: s.hex,
+                  borderBottom: "1px solid var(--chrome-border)",
+                }}
+              />
               <div style={{ padding: "5px 7px", display: "flex", flexDirection: "column", gap: 1 }}>
-                <span style={{ fontSize: 11, fontWeight: 500, color: "var(--ink)" }}>{s.label}</span>
-                <span className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>{s.hex}</span>
+                <span style={{ fontSize: 11, fontWeight: 500, color: "var(--ink)" }}>
+                  {s.label}
+                </span>
+                <span className="mono" style={{ fontSize: 9.5, color: "var(--ink-muted)" }}>
+                  {s.hex}
+                </span>
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* 字体与比例令牌 */}
       <section style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-        <div style={{ padding: "10px 12px", borderRadius: 10, background: "var(--chrome-hover)", display: "flex", flexDirection: "column", gap: 4 }}>
-          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>正文字体 · {tokens.fontSans}</span>
-          <span style={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.05 }}>Aa 永</span>
+        <div
+          style={{
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "var(--chrome-hover)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+          }}
+        >
+          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
+            正文字体 · {tokens.fontSans}
+          </span>
+          <span
+            style={{ fontSize: 26, fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.05 }}
+          >
+            Aa 永
+          </span>
         </div>
-        <div style={{ padding: "10px 12px", borderRadius: 10, background: "var(--chrome-hover)", display: "flex", flexDirection: "column", gap: 4 }}>
-          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>等宽 · {tokens.fontMono}</span>
-          <span className="mono" style={{ fontSize: 22, fontWeight: 500, lineHeight: 1.15 }}>01:42</span>
+        <div
+          style={{
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "var(--chrome-hover)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+          }}
+        >
+          <span style={{ fontSize: 10.5, color: "var(--ink-muted)" }}>
+            等宽 · {tokens.fontMono}
+          </span>
+          <span className="mono" style={{ fontSize: 22, fontWeight: 500, lineHeight: 1.15 }}>
+            01:42
+          </span>
         </div>
       </section>
 
@@ -123,7 +179,6 @@ export const DesignSystemCard: React.FC<DesignSystemDrawerProps> = ({
         <span>密度：{DENSITY_LABEL[tokens.density]}</span>
       </div>
 
-      {/* 基础原语只读预览 */}
       <div
         style={{
           padding: 12,

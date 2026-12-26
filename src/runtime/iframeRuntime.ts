@@ -1,14 +1,44 @@
-import { compileTokensCss } from "@shared/tokens";
+import { compileTailwindThemeCss, compileTokensCss } from "@shared/tokens";
 import type { DesignTokens, FlowScreen } from "@shared/types";
 
-const BRIDGE_SCRIPT = `
-<script>
+const TAILWIND_CDN_URL = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4";
+
+export function sanitizeScreenHtml(raw: string): string {
+  let html = raw.trim();
+  const hasFullDoc = /<!doctype\s+html/i.test(html) || /<html[\s>]/i.test(html);
+  if (!hasFullDoc) return html;
+
+  const headStyles: string[] = [];
+  const headMatch = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(html);
+  if (headMatch) {
+    const styleMatches = headMatch[1].match(/<style[\s\S]*?<\/style>/gi) ?? [];
+    headStyles.push(...styleMatches);
+  }
+
+  const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html);
+  if (bodyMatch) {
+    html = `${headStyles.join("\n")}\n${bodyMatch[1].trim()}`;
+  } else {
+    html = html
+      .replace(/<!doctype[^>]*>/gi, "")
+      .replace(/<\/?html[^>]*>/gi, "")
+      .replace(/<\/?head[^>]*>/gi, "")
+      .replace(/<\/?body[^>]*>/gi, "")
+      .trim();
+  }
+  return html;
+}
+
+function buildBridgeScript(screenId: string): string {
+  const safeId = JSON.stringify(screenId);
+  return `<script>
 (() => {
-  const SCREEN_ID = window.__FLOW_SCREEN_ID__;
+  const SCREEN_ID = ${safeId};
   let mode = "select";
   let xray = false;
   let trackedSelectors = [];
   let highlightedFlowIds = new Set();
+  let lastHeight = 0;
 
   function cleanSelector(el) {
     if (!el || el.nodeType !== 1) return "";
@@ -45,11 +75,27 @@ const BRIDGE_SCRIPT = `
 
   function rectPayload(el) {
     const r = el.getBoundingClientRect();
-    const visible = r.width > 1 && r.height > 1 && r.bottom > 4 && r.top < window.innerHeight - 4;
+    const visible =
+      r.width > 1 &&
+      r.height > 1 &&
+      r.bottom > 4 &&
+      r.top < window.innerHeight - 4 &&
+      r.right > 4 &&
+      r.left < window.innerWidth - 4;
     return { x: r.left, y: r.top, width: r.width, height: r.height, visible };
   }
 
+  function emitHeight() {
+    if (!document.body) return;
+    const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+    if (h > 0 && Math.abs(h - lastHeight) > 2) {
+      lastHeight = h;
+      window.parent.postMessage({ type: "flow:contentHeight", screenId: SCREEN_ID, height: h }, "*");
+    }
+  }
+
   function emitRects() {
+    if (!document.body) return;
     const flowRects = {};
     document.querySelectorAll("[data-flow-id]").forEach((el) => {
       const id = el.getAttribute("data-flow-id");
@@ -63,9 +109,11 @@ const BRIDGE_SCRIPT = `
       } catch {}
     });
     window.parent.postMessage({ type: "flow:rects", screenId: SCREEN_ID, flowRects, selectorRects }, "*");
+    emitHeight();
   }
 
   function applyHighlightStyles() {
+    if (!document.body) return;
     document.querySelectorAll("[data-flow-id]").forEach((el) => {
       const id = el.getAttribute("data-flow-id");
       const isCmd = el.hasAttribute("data-flow-command");
@@ -102,7 +150,7 @@ const BRIDGE_SCRIPT = `
         window.parent.postMessage({ type: "flow:hover", screenId: SCREEN_ID, info: null }, "*");
         return;
       }
-      const target = raw.closest("[data-flow-id], button, a, input, textarea, article, section, aside, header, .fl-card, .ah-diff-file, .ah-tool-card") || raw;
+      const target = raw.closest("[data-flow-id], button, a, input, textarea, article, section, aside, header, .fl-card") || raw;
       const flowHolder = findFlowTarget(target);
       window.parent.postMessage({
         type: "flow:hover",
@@ -134,7 +182,7 @@ const BRIDGE_SCRIPT = `
     if (mode === "comment") {
       e.preventDefault();
       e.stopPropagation();
-      const target = raw.closest("[data-flow-id], button, a, input, textarea, article, section, aside, header, .fl-card, .ah-diff-file, .ah-tool-card") || raw;
+      const target = raw.closest("[data-flow-id], button, a, input, textarea, article, section, aside, header, .fl-card") || raw;
       const flowHolder = findFlowTarget(target);
       window.parent.postMessage({
         type: "flow:pick",
@@ -170,7 +218,6 @@ const BRIDGE_SCRIPT = `
   window.addEventListener("scroll", () => emitRects(), { passive: true });
   window.addEventListener("resize", () => emitRects());
 
-  // Always forward pinch-to-zoom (ctrlKey/metaKey wheel) to parent infinite canvas so zooming never gets trapped inside iframes
   window.addEventListener("wheel", (e) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -235,25 +282,36 @@ const BRIDGE_SCRIPT = `
   window.addEventListener("DOMContentLoaded", () => {
     applyHighlightStyles();
     emitRects();
-    setTimeout(emitRects, 180);
+    setTimeout(emitRects, 220);
+    setTimeout(emitRects, 600);
+    if (typeof ResizeObserver !== "undefined" && document.body) {
+      const ro = new ResizeObserver(() => emitRects());
+      ro.observe(document.body);
+    }
   });
 })();
-</script>
-`;
+</script>`;
+}
 
 export function buildScreenSrcDoc(screen: FlowScreen, tokens: DesignTokens): string {
-  const tokenCss = screen.shell === "shared" ? compileTokensCss(tokens) : "";
+  const isShared = screen.shell === "shared";
+  const tokenCss = isShared ? compileTokensCss(tokens) : "";
+  const tailwindHead = isShared
+    ? `<script src="${TAILWIND_CDN_URL}"></script>\n  <style type="text/tailwindcss" id="flow-tailwind-theme">${compileTailwindThemeCss()}</style>`
+    : "";
+  const bodyHtml = sanitizeScreenHtml(screen.html);
+
   return `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style id="flow-tokens-css">${tokenCss}</style>
-  <script>window.__FLOW_SCREEN_ID__ = ${JSON.stringify(screen.id)};</script>
+  ${tailwindHead}
+  ${buildBridgeScript(screen.id)}
 </head>
 <body>
-${screen.html}
-${BRIDGE_SCRIPT}
+${bodyHtml}
 </body>
 </html>`;
 }

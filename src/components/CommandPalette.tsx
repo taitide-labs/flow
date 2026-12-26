@@ -1,6 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Eye, Flame, Laptop, MessageSquare, Palette, Search, Sparkles, Zap } from "lucide-react";
-import { BREAKPOINTS, type FlowWorkspace } from "@shared/types";
+import {
+  BookOpen,
+  Eye,
+  Flame,
+  Laptop,
+  MessageSquare,
+  Palette,
+  Search,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import { VIEWPORTS, type FlowWorkspace } from "@shared/types";
 
 export interface PaletteItem {
   id: string;
@@ -105,7 +115,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         id: `scr-${s.id}`,
         group: "页面" as const,
         title: s.title,
-        subtitle: `${BREAKPOINTS[s.breakpoint].label} · ${s.file}`,
+        subtitle: `${VIEWPORTS[s.defaultViewport].label} · ${s.file}`,
         icon: <Laptop size={14} />,
         onRun: () => {
           onSelectScreen(s.id);
@@ -117,7 +127,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         group: "事件模型" as const,
         title: n.title,
         subtitle: n.summary,
-        icon: n.kind === "command" ? <Zap size={14} /> : n.kind === "event" ? <Flame size={14} /> : <Eye size={14} />,
+        icon:
+          n.kind === "command" ? (
+            <Zap size={14} />
+          ) : n.kind === "event" ? (
+            <Flame size={14} />
+          ) : (
+            <Eye size={14} />
+          ),
         onRun: () => {
           onSelectEventNode(n.id);
           onClose();
@@ -152,9 +169,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     if (!query.trim()) return list.slice(0, 14);
     const q = query.toLowerCase();
     return list.filter(
-      (i) => i.title.toLowerCase().includes(q) || (i.subtitle && i.subtitle.toLowerCase().includes(q)) || i.group.toLowerCase().includes(q),
+      (i) =>
+        i.title.toLowerCase().includes(q) ||
+        (i.subtitle && i.subtitle.toLowerCase().includes(q)) ||
+        i.group.toLowerCase().includes(q),
     );
-  }, [workspace, query, onClose, onZoomFit, onToggleXRay, onOpenDesignSystem, onOpenAgentSync, onToggleTheme, onSelectScreen, onSelectEventNode, onSelectComment, onOpenGlossaryTerm]);
+  }, [
+    workspace,
+    query,
+    onClose,
+    onZoomFit,
+    onToggleXRay,
+    onOpenDesignSystem,
+    onOpenAgentSync,
+    onToggleTheme,
+    onSelectScreen,
+    onSelectEventNode,
+    onSelectComment,
+    onOpenGlossaryTerm,
+  ]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -205,7 +238,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           flexDirection: "column",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderBottom: "1px solid var(--chrome-border)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            padding: "12px 14px",
+            borderBottom: "1px solid var(--chrome-border)",
+          }}
+        >
           <Search size={16} style={{ color: "var(--ink-muted)" }} />
           <input
             ref={inputRef}
@@ -225,7 +266,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="thin-scroll" style={{ maxHeight: 380, overflowY: "auto", padding: 6 }}>
           {items.length === 0 ? (
-            <div style={{ padding: 24, textAlign: "center", fontSize: 13, color: "var(--ink-muted)" }}>
+            <div
+              style={{ padding: 24, textAlign: "center", fontSize: 13, color: "var(--ink-muted)" }}
+            >
               没有匹配的页面、事件或术语。
             </div>
           ) : (
@@ -252,13 +295,37 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                    <span style={{ color: active ? "var(--brand)" : "var(--ink-muted)", display: "inline-flex" }}>{item.icon}</span>
+                    <span
+                      style={{
+                        color: active ? "var(--brand)" : "var(--ink-muted)",
+                        display: "inline-flex",
+                      }}
+                    >
+                      {item.icon}
+                    </span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 500,
+                          color: "var(--ink)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
                         {item.title}
                       </div>
                       {item.subtitle && (
-                        <div style={{ fontSize: 11.5, color: "var(--ink-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: "var(--ink-muted)",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
                           {item.subtitle}
                         </div>
                       )}

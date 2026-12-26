@@ -1,5 +1,14 @@
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, Crosshair, Palette, RotateCcw, Send, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Crosshair,
+  Palette,
+  RotateCcw,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import type { CommentCategory, EventHotspot, FlowComment, HoveredDomInfo } from "@shared/types";
 
 export type CommentDraftAnchor =
@@ -33,6 +42,77 @@ const CATEGORY_LABEL: Record<CommentCategory, string> = {
   question: "疑问",
 };
 
+function renderDraftHeader(anchor: CommentDraftAnchor) {
+  if ("kind" in anchor) {
+    if (anchor.kind === "hotspot") {
+      return (
+        <span
+          style={{
+            fontSize: 11.5,
+            color: "oklch(0.55 0.22 354)",
+            fontWeight: 650,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+          }}
+        >
+          <AlertTriangle size={12} />
+          热点：{anchor.hotspot.title}
+        </span>
+      );
+    }
+    if (anchor.kind === "design_system") {
+      return (
+        <span
+          style={{
+            fontSize: 11.5,
+            color: "var(--brand)",
+            fontWeight: 650,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+          }}
+        >
+          <Palette size={12} />
+          设计规范
+        </span>
+      );
+    }
+    return (
+      <span
+        className="mono"
+        style={{
+          fontSize: 11,
+          color: "var(--brand)",
+          fontWeight: 600,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 5,
+        }}
+      >
+        <Crosshair size={12} />
+        节点：{anchor.title}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="mono"
+      style={{
+        fontSize: 11,
+        color: "var(--brand)",
+        fontWeight: 600,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 5,
+      }}
+    >
+      <Crosshair size={12} />
+      {anchor.text ? `「${anchor.text.slice(0, 18)}」` : (anchor.flowId ?? anchor.tag)}
+    </span>
+  );
+}
+
 export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   comments,
   activeCommentId,
@@ -51,7 +131,9 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
   const [replyText, setReplyText] = useState("");
 
   const visibleComments =
-    filter === "open" ? comments.filter((c) => c.status === "open" || c.id === activeCommentId) : comments;
+    filter === "open"
+      ? comments.filter((c) => c.status === "open" || c.id === activeCommentId)
+      : comments;
 
   const submitDraft = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,39 +147,6 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
     if (!replyText.trim()) return;
     onReplyComment(commentId, replyText.trim());
     setReplyText("");
-  };
-
-  const renderDraftHeader = (anchor: CommentDraftAnchor) => {
-    if ("kind" in anchor) {
-      if (anchor.kind === "hotspot") {
-        return (
-          <span style={{ fontSize: 11.5, color: "oklch(0.55 0.22 354)", fontWeight: 650, display: "inline-flex", alignItems: "center", gap: 5 }}>
-            <AlertTriangle size={12} />
-            热点：{anchor.hotspot.title}
-          </span>
-        );
-      }
-      if (anchor.kind === "design_system") {
-        return (
-          <span style={{ fontSize: 11.5, color: "var(--brand)", fontWeight: 650, display: "inline-flex", alignItems: "center", gap: 5 }}>
-            <Palette size={12} />
-            设计规范
-          </span>
-        );
-      }
-      return (
-        <span className="mono" style={{ fontSize: 11, color: "var(--brand)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 5 }}>
-          <Crosshair size={12} />
-          节点：{anchor.title}
-        </span>
-      );
-    }
-    return (
-      <span className="mono" style={{ fontSize: 11, color: "var(--brand)", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 5 }}>
-        <Crosshair size={12} />
-        {anchor.text ? `「${anchor.text.slice(0, 18)}」` : anchor.flowId ?? anchor.tag}
-      </span>
-    );
   };
 
   return (
@@ -118,10 +167,19 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
         zIndex: 62,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+      <div
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}
+      >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 13.5, fontWeight: 600 }}>批注</span>
-          <div style={{ display: "inline-flex", background: "var(--chrome-hover)", padding: 2, borderRadius: 999 }}>
+          <div
+            style={{
+              display: "inline-flex",
+              background: "var(--chrome-hover)",
+              padding: 2,
+              borderRadius: 999,
+            }}
+          >
             {(
               [
                 { id: "open", label: "待修改" },
@@ -148,7 +206,14 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             ))}
           </div>
         </div>
-        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} data-tip="关闭" data-tip-side="bottom">
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 28, height: 28 }}
+          onClick={onClose}
+          data-tip="关闭"
+          data-tip-side="bottom"
+        >
           <X size={15} />
         </button>
       </div>
@@ -158,7 +223,10 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
           onSubmit={submitDraft}
           style={{
             borderRadius: 12,
-            border: "kind" in draftAnchor && draftAnchor.kind === "hotspot" ? "1.5px solid oklch(0.60 0.22 354)" : "1.5px solid var(--brand)",
+            border:
+              "kind" in draftAnchor && draftAnchor.kind === "hotspot"
+                ? "1.5px solid oklch(0.60 0.22 354)"
+                : "1.5px solid var(--brand)",
             background: "var(--chrome-solid)",
             padding: 12,
             display: "flex",
@@ -166,9 +234,21 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
             gap: 9,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
+            }}
+          >
             {renderDraftHeader(draftAnchor)}
-            <button type="button" className="icon-btn" style={{ width: 22, height: 22 }} onClick={onCancelDraft}>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 22, height: 22 }}
+              onClick={onCancelDraft}
+            >
               <X size={12} />
             </button>
           </div>
@@ -233,7 +313,11 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span className="kbd">⌘↵</span>
-            <button type="submit" className="pill-btn is-primary" style={{ height: 28, padding: "0 11px", fontSize: 12 }}>
+            <button
+              type="submit"
+              className="pill-btn is-primary"
+              style={{ height: 28, padding: "0 11px", fontSize: 12 }}
+            >
               <Send size={12} /> 提交
             </button>
           </div>
@@ -241,7 +325,14 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
       )}
 
       {visibleComments.length === 0 ? (
-        <div style={{ padding: "24px 12px", textAlign: "center", fontSize: 12.5, color: "var(--ink-muted)" }}>
+        <div
+          style={{
+            padding: "24px 12px",
+            textAlign: "center",
+            fontSize: 12.5,
+            color: "var(--ink-muted)",
+          }}
+        >
           暂无批注
         </div>
       ) : (
@@ -272,8 +363,24 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 opacity: comment.status === "resolved" && !isActive ? 0.65 : 1,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--ink-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 6,
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 500,
+                    color: "var(--ink-muted)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
                   {anchorLabel}
                 </span>
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -309,7 +416,11 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                       onToggleResolve(comment.id);
                     }}
                   >
-                    {comment.status === "open" ? <CheckCircle2 size={13} /> : <RotateCcw size={13} />}
+                    {comment.status === "open" ? (
+                      <CheckCircle2 size={13} />
+                    ) : (
+                      <RotateCcw size={13} />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -330,16 +441,36 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                 {comment.messages.map((m) => (
                   <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11 }}>
-                      <strong style={{ color: m.author === "agent" ? "var(--brand)" : "var(--ink)" }}>
+                      <strong
+                        style={{ color: m.author === "agent" ? "var(--brand)" : "var(--ink)" }}
+                      >
                         {m.authorName}
                       </strong>
                       {m.author === "agent" && (
-                        <span className="mono" style={{ fontSize: 9.5, color: "var(--brand)", background: "var(--brand-soft)", padding: "0 5px", borderRadius: 4 }}>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: 9.5,
+                            color: "var(--brand)",
+                            background: "var(--brand-soft)",
+                            padding: "0 5px",
+                            borderRadius: 4,
+                          }}
+                        >
                           AI
                         </span>
                       )}
                     </div>
-                    <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: "var(--ink-secondary)" }}>{m.body}</p>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 12.5,
+                        lineHeight: 1.55,
+                        color: "var(--ink-secondary)",
+                      }}
+                    >
+                      {m.body}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -363,7 +494,11 @@ export const CommentDrawer: React.FC<CommentDrawerProps> = ({
                       fontSize: 12,
                     }}
                   />
-                  <button type="submit" className="pill-btn is-primary" style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}>
+                  <button
+                    type="submit"
+                    className="pill-btn is-primary"
+                    style={{ height: 28, padding: "0 10px", fontSize: 11.5 }}
+                  >
                     回复
                   </button>
                 </form>

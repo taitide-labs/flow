@@ -13,14 +13,15 @@ import {
 } from "lucide-react";
 import { compileTokensCss } from "@shared/tokens";
 import {
-  BREAKPOINT_ORDER,
-  BREAKPOINTS,
-  type BreakpointId,
+  resolveDeviceChrome,
+  VIEWPORTS,
   type DesignTokens,
+  type DeviceChrome,
   type FlowComment,
   type FlowScreen,
   type HoveredDomInfo,
   type IframeDomRect,
+  type ViewportId,
 } from "@shared/types";
 import { buildScreenSrcDoc } from "@/runtime/iframeRuntime";
 
@@ -28,6 +29,10 @@ export type CanvasTool = "select" | "pan" | "interact" | "comment";
 
 interface ScreenFrameProps {
   screen: FlowScreen;
+  x: number;
+  y: number;
+  activeViewport: ViewportId;
+  measuredContentHeight?: number;
   tokens: DesignTokens;
   tool: CanvasTool;
   xray: boolean;
@@ -43,7 +48,7 @@ interface ScreenFrameProps {
   nodeNameByFlowId: Record<string, { title: string; kind: string; nodeId: string }>;
   onSelect: () => void;
   onDragStart: (e: React.PointerEvent) => void;
-  onChangeBreakpoint: (bp: BreakpointId) => void;
+  onChangeViewport: (vp: ViewportId) => void;
   onToggleInteract: () => void;
   onToggleCommentMode: () => void;
   onToggleXRay: () => void;
@@ -55,16 +60,17 @@ interface ScreenFrameProps {
   onRegisterIframe: (screenId: string, el: HTMLIFrameElement | null) => void;
 }
 
-const BP_ICON: Record<BreakpointId, React.ComponentType<{ size?: number }>> = {
-  mobile: Smartphone,
+const VP_ICON: Record<ViewportId, React.ComponentType<{ size?: number }>> = {
+  phone: Smartphone,
   tablet: Tablet,
-  desktop: Laptop,
+  laptop: Laptop,
   wide: Monitor,
 };
 
-export const SCREEN_CHROME_HEIGHT: Record<FlowScreen["deviceChrome"], number> = {
+export const SCREEN_CHROME_HEIGHT: Record<DeviceChrome, number> = {
   none: 0,
   mobile: 30,
+  tablet: 26,
   desktop: 32,
   browser: 36,
 };
@@ -73,6 +79,10 @@ export const SCREEN_HEADER_HEIGHT = 38;
 
 export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   screen,
+  x,
+  y,
+  activeViewport,
+  measuredContentHeight,
   tokens,
   tool,
   xray,
@@ -87,7 +97,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   nodeNameByFlowId,
   onSelect,
   onDragStart,
-  onChangeBreakpoint,
+  onChangeViewport,
   onToggleInteract,
   onToggleCommentMode,
   onToggleXRay,
@@ -99,37 +109,40 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   onRegisterIframe,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const bp = BREAKPOINTS[screen.breakpoint];
-  const chromeHeight = SCREEN_CHROME_HEIGHT[screen.deviceChrome];
+  const vp = VIEWPORTS[activeViewport];
+  const chrome = resolveDeviceChrome(screen.platform, activeViewport, screen.deviceChrome);
+  const chromeHeight = SCREEN_CHROME_HEIGHT[chrome];
+  const frameHeight =
+    screen.layout === "page" && measuredContentHeight
+      ? Math.max(vp.height, Math.min(measuredContentHeight, 3600))
+      : vp.height;
 
   const initialTokensRef = useRef(tokens);
   const srcDoc = useMemo(
     () => buildScreenSrcDoc(screen, initialTokensRef.current),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [screen.id, screen.html, screen.shell],
   );
 
-  // 热更新设计系统样式，不重载 iframe、不丢失滚动位置
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win || screen.shell !== "shared") return;
     win.postMessage({ type: "flow:updateTokensCss", css: compileTokensCss(tokens) }, "*");
   }, [tokens, screen.shell]);
 
-  // 断点切换后延迟重新测量 DOM 坐标，保证图钉与因果连线紧贴元素
   useEffect(() => {
     const timer = setTimeout(() => {
       iframeRef.current?.contentWindow?.postMessage({ type: "flow:measure" }, "*");
     }, 320);
     return () => clearTimeout(timer);
-  }, [screen.breakpoint]);
+  }, [activeViewport, frameHeight]);
 
   const trackedSelectors = useMemo(
     () => comments.map((c) => c.selector).filter((s): s is string => Boolean(s)),
     [comments],
   );
 
-  const iframeMode = tool === "comment" ? "comment" : isInteractive || tool === "interact" ? "interact" : "select";
+  const iframeMode =
+    tool === "comment" ? "comment" : isInteractive || tool === "interact" ? "interact" : "select";
   const lastConfigRef = useRef<string>("");
 
   const configJson = useMemo(
@@ -161,16 +174,16 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
     win.postMessage(JSON.parse(configJson), "*");
   };
 
-  const BpIcon = BP_ICON[screen.breakpoint];
+  const VpIcon = VP_ICON[activeViewport];
   const pointerIntoIframe = iframeMode === "interact" || iframeMode === "comment";
 
   return (
     <div
       style={{
         position: "absolute",
-        left: screen.x,
-        top: screen.y,
-        width: bp.width,
+        left: x,
+        top: y,
+        width: vp.width,
         isolation: "isolate",
         zIndex: isSelected ? 10 : 2,
         transition: "width 280ms cubic-bezier(0.22, 1, 0.36, 1)",
@@ -181,7 +194,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
         onSelect();
       }}
     >
-      {/* 顶部极简栏：名称 + 原地形态切换器（不铺多端副本，一键原地变形态） */}
       <div
         onPointerDown={(e) => {
           if (tool === "pan") return;
@@ -214,71 +226,74 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             transition: "background 140ms ease, color 140ms ease",
           }}
         >
-          <BpIcon size={14} />
+          <VpIcon size={14} />
           <span>{screen.title}</span>
-          <span className="mono tabular" style={{ fontSize: 11, opacity: isSelected ? 0.85 : 0.55, marginLeft: 2 }}>
-            {bp.width}×{bp.height}
+          <span
+            className="mono tabular"
+            style={{ fontSize: 11, opacity: isSelected ? 0.85 : 0.55, marginLeft: 2 }}
+          >
+            {vp.width}×{frameHeight}
           </span>
         </div>
 
-        {/* 原地四端形态切换胶囊 */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 2,
-            padding: 2,
-            borderRadius: 999,
-            background: "var(--chrome-solid)",
-            border: "1px solid var(--chrome-border)",
-          }}
-        >
-          {BREAKPOINT_ORDER.map((bpId) => {
-            const Icon = BP_ICON[bpId];
-            const spec = BREAKPOINTS[bpId];
-            const active = screen.breakpoint === bpId;
-            return (
-              <button
-                key={bpId}
-                type="button"
-                data-tip={`${spec.label} ${spec.width}×${spec.height}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChangeBreakpoint(bpId);
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                  height: 24,
-                  padding: active ? "0 8px" : "0 7px",
-                  borderRadius: 999,
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 11,
-                  fontWeight: 500,
-                  background: active ? "var(--ink)" : "transparent",
-                  color: active ? "var(--chrome-solid)" : "var(--ink-muted)",
-                  transition: "background 120ms ease, color 120ms ease",
-                }}
-              >
-                <Icon size={13} />
-                {active && bp.width >= 520 && <span>{spec.label}</span>}
-              </button>
-            );
-          })}
-        </div>
+        {screen.viewports.length > 1 && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 2,
+              padding: 2,
+              borderRadius: 999,
+              background: "var(--chrome-solid)",
+              border: "1px solid var(--chrome-border)",
+            }}
+          >
+            {screen.viewports.map((vpId) => {
+              const Icon = VP_ICON[vpId];
+              const spec = VIEWPORTS[vpId];
+              const active = activeViewport === vpId;
+              return (
+                <button
+                  key={vpId}
+                  type="button"
+                  data-tip={`${spec.label} ${spec.width}×${spec.height}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangeViewport(vpId);
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 4,
+                    height: 24,
+                    padding: active ? "0 8px" : "0 7px",
+                    borderRadius: 999,
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    fontWeight: 500,
+                    background: active ? "var(--ink)" : "transparent",
+                    color: active ? "var(--chrome-solid)" : "var(--ink-muted)",
+                    transition: "background 120ms ease, color 120ms ease",
+                  }}
+                >
+                  <Icon size={13} />
+                  {active && vp.width >= 520 && <span>{spec.label}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* 固定视口边框（内部允许上下滚动，所有图钉/选框严格裁剪在内部绝不串味） */}
       <div
         style={{
           position: "relative",
-          width: bp.width,
-          height: bp.height + chromeHeight,
-          borderRadius: screen.deviceChrome === "mobile" ? 30 : 12,
+          width: vp.width,
+          height: frameHeight + chromeHeight,
+          borderRadius: chrome === "mobile" ? 30 : chrome === "tablet" ? 20 : 12,
           overflow: "hidden",
           background: tokens.palette.bg,
           border: isSelected ? "2px solid var(--brand)" : "1px solid var(--chrome-border)",
@@ -289,8 +304,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             "width 280ms cubic-bezier(0.22, 1, 0.36, 1), height 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease",
         }}
       >
-        {/* 桌面端 / Web / 移动端外壳 */}
-        {screen.deviceChrome === "desktop" && (
+        {chrome === "desktop" && (
           <div
             style={{
               height: chromeHeight,
@@ -314,7 +328,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           </div>
         )}
 
-        {screen.deviceChrome === "browser" && (
+        {chrome === "browser" && (
           <div
             style={{
               height: chromeHeight,
@@ -327,9 +341,15 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             }}
           >
             <div style={{ display: "flex", gap: 5 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }} />
-              <span style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }} />
-              <span style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }} />
+              <span
+                style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }}
+              />
+              <span
+                style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }}
+              />
+              <span
+                style={{ width: 9, height: 9, borderRadius: 99, background: tokens.palette.border }}
+              />
             </div>
             <div
               className="mono"
@@ -345,15 +365,18 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                 gap: 6,
                 padding: "0 8px",
                 fontSize: 11,
+                overflow: "hidden",
+                whiteSpace: "nowrap",
+                textOverflow: "ellipsis",
               }}
             >
-              <Globe size={11} />
-              <span>app.harness.dev{screen.route ?? "/"}</span>
+              <Globe size={11} style={{ flexShrink: 0 }} />
+              <span>{screen.route ?? "/"}</span>
             </div>
           </div>
         )}
 
-        {screen.deviceChrome === "mobile" && (
+        {chrome === "mobile" && (
           <div
             style={{
               height: chromeHeight,
@@ -382,8 +405,29 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
           </div>
         )}
 
-        {/* 视口主体容器（严格 overflow: hidden，彻底杜绝图钉外溢串味） */}
-        <div style={{ position: "relative", width: bp.width, height: bp.height, overflow: "hidden" }}>
+        {chrome === "tablet" && (
+          <div
+            style={{
+              height: chromeHeight,
+              background: tokens.palette.bg,
+              borderBottom: `1px solid ${tokens.palette.border}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "0 16px",
+              fontSize: 10.5,
+              fontWeight: 600,
+              color: tokens.palette.textMuted,
+            }}
+          >
+            <span className="tabular">9:41</span>
+            <span className="tabular">Wi-Fi · 100%</span>
+          </div>
+        )}
+
+        <div
+          style={{ position: "relative", width: vp.width, height: frameHeight, overflow: "hidden" }}
+        >
           <iframe
             ref={(el) => {
               iframeRef.current = el;
@@ -403,7 +447,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             }}
           />
 
-          {/* 非交互态下覆盖透明层以便拖动画布或双击进入交互 */}
           {!pointerIntoIframe && (
             <div
               onPointerDown={(e) => {
@@ -424,14 +467,12 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             />
           )}
 
-          {/* 选择模式下：悬停页面上任意绑定了命令/视图的元素，即时高亮连线到下方事件建模；点击定位该事件，拖拽仍移动画面 */}
           {!pointerIntoIframe &&
             !xray &&
             Object.entries(flowRects).map(([flowId, rect]) => {
               const binding = nodeNameByFlowId[flowId];
               if (!binding || !rect.visible) return null;
               const isCmd = binding.kind === "command";
-              // 命令按钮优先置于视图区域上层，确保按钮热区永远可精准悬停与点击
               return (
                 <div
                   key={`hotspot-bind-${flowId}`}
@@ -481,7 +522,6 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               );
             })}
 
-          {/* X-Ray 透视标签（悬停高亮连线，点击命令启动分步演示 / 点击视图定位节点） */}
           {xray &&
             Object.entries(flowRects).map(([flowId, rect]) => {
               const binding = nodeNameByFlowId[flowId];
@@ -500,7 +540,7 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                   }}
                   style={{
                     position: "absolute",
-                    left: Math.max(4, Math.min(bp.width - 118, rect.x)),
+                    left: Math.max(4, Math.min(vp.width - 118, rect.x)),
                     top: Math.max(4, rect.y - 22),
                     pointerEvents: "auto",
                     border: "none",
@@ -525,58 +565,59 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
               );
             })}
 
-          {/* 批注模式 DOM 悬停高亮框 */}
-          {tool === "comment" && hoveredDom && hoveredDom.screenId === screen.id && hoveredDom.rect.visible && (
-            <div
-              style={{
-                position: "absolute",
-                left: hoveredDom.rect.x,
-                top: hoveredDom.rect.y,
-                width: hoveredDom.rect.width,
-                height: hoveredDom.rect.height,
-                border: "2px solid var(--brand)",
-                background: "color-mix(in oklch, var(--brand) 10%, transparent)",
-                borderRadius: 4,
-                pointerEvents: "none",
-                zIndex: 12,
-                transition: "all 60ms ease-out",
-              }}
-            >
+          {tool === "comment" &&
+            hoveredDom &&
+            hoveredDom.screenId === screen.id &&
+            hoveredDom.rect.visible && (
               <div
-                className="mono"
                 style={{
                   position: "absolute",
-                  left: -2,
-                  top: hoveredDom.rect.y > 26 ? -24 : hoveredDom.rect.height + 4,
-                  background: "var(--brand)",
-                  color: "#fff",
-                  fontSize: 10.5,
-                  fontWeight: 500,
-                  padding: "2px 7px",
-                  borderRadius: 5,
-                  whiteSpace: "nowrap",
-                  boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
+                  left: hoveredDom.rect.x,
+                  top: hoveredDom.rect.y,
+                  width: hoveredDom.rect.width,
+                  height: hoveredDom.rect.height,
+                  border: "2px solid var(--brand)",
+                  background: "color-mix(in oklch, var(--brand) 10%, transparent)",
+                  borderRadius: 4,
+                  pointerEvents: "none",
+                  zIndex: 12,
+                  transition: "all 60ms ease-out",
                 }}
               >
-                <span>{hoveredDom.flowId ?? hoveredDom.tag}</span>
-                {hoveredDom.commandId && <span style={{ opacity: 0.85 }}>→ 命令</span>}
-                {hoveredDom.viewId && <span style={{ opacity: 0.85 }}>← 视图</span>}
+                <div
+                  className="mono"
+                  style={{
+                    position: "absolute",
+                    left: -2,
+                    top: hoveredDom.rect.y > 26 ? -24 : hoveredDom.rect.height + 4,
+                    background: "var(--brand)",
+                    color: "#fff",
+                    fontSize: 10.5,
+                    fontWeight: 500,
+                    padding: "2px 7px",
+                    borderRadius: 5,
+                    whiteSpace: "nowrap",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <span>{hoveredDom.flowId ?? hoveredDom.tag}</span>
+                  {hoveredDom.commandId && <span style={{ opacity: 0.85 }}>→ 命令</span>}
+                  {hoveredDom.viewId && <span style={{ opacity: 0.85 }}>← 视图</span>}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* DOM 锚定编号图钉（仅当目标 DOM 在当前可见视口内才渲染，绝不串味） */}
           {comments.map((comment, idx) => {
             const selRect = comment.selector ? selectorRects[comment.selector] : undefined;
             const flowRect = comment.flowId ? flowRects[comment.flowId] : undefined;
             const rect = selRect ?? flowRect;
             if (!rect || !rect.visible) return null;
 
-            const pinX = Math.min(bp.width - 16, Math.max(16, rect.x + rect.width - 2));
-            const pinY = Math.min(bp.height - 16, Math.max(16, rect.y + 2));
+            const pinX = Math.min(vp.width - 16, Math.max(16, rect.x + rect.width - 2));
+            const pinY = Math.min(frameHeight - 16, Math.max(16, rect.y + 2));
 
             const isActive = activeCommentId === comment.id;
             const isResolved = comment.status === "resolved";
@@ -625,14 +666,13 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
         </div>
       </div>
 
-      {/* 选中屏幕时浮现的极简操作条 */}
       {isSelected && (
         <div
           className="chrome-surface"
           onPointerDown={(e) => e.stopPropagation()}
           style={{
             position: "absolute",
-            left: bp.width + 12,
+            left: vp.width + 12,
             top: SCREEN_HEADER_HEIGHT,
             padding: 5,
             display: "flex",

@@ -1,13 +1,5 @@
 import React from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  FileSearch,
-  Pause,
-  Play,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSearch, Pause, Play, RotateCcw, X } from "lucide-react";
 import type { WalkthroughStep } from "@/canvas/eventLayout";
 
 interface WalkthroughDockProps {
@@ -67,7 +59,6 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
         zIndex: 85,
       }}
     >
-      {/* 顶部进度条：可直接点击任意一步跳转 */}
       <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
         {steps.map((s, idx) => {
           const isCurrent = idx === currentIndex;
@@ -97,8 +88,9 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
         })}
       </div>
 
-      {/* 主体说明与分步控制 */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
+      <div
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}
+      >
         <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span
@@ -114,10 +106,22 @@ export const WalkthroughDock: React.FC<WalkthroughDockProps> = ({
             >
               {step.badge}
             </span>
-            <span style={{ fontSize: 13.5, fontWeight: 650, color: "var(--ink)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <span
+              style={{
+                fontSize: 13.5,
+                fontWeight: 650,
+                color: "var(--ink)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
               {step.title}
             </span>
-            <span className="mono tabular" style={{ fontSize: 11, color: "var(--ink-muted)", flexShrink: 0 }}>
+            <span
+              className="mono tabular"
+              style={{ fontSize: 11, color: "var(--ink-muted)", flexShrink: 0 }}
+            >
               {currentIndex + 1} / {steps.length}
             </span>
           </div>

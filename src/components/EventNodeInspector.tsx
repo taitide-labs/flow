@@ -1,15 +1,5 @@
 import React from "react";
-import {
-  BookOpen,
-  Cog,
-  Eye,
-  Flame,
-  Link2,
-  MessageSquarePlus,
-  Play,
-  X,
-  Zap,
-} from "lucide-react";
+import { BookOpen, Cog, Eye, Flame, Link2, MessageSquarePlus, Play, X, Zap } from "lucide-react";
 import type { EventNode } from "@shared/types";
 
 interface EventNodeInspectorProps {
@@ -22,10 +12,34 @@ interface EventNodeInspectorProps {
 }
 
 const KIND_STYLE = {
-  command: { label: "命令", accent: "var(--em-cmd-accent)", bg: "var(--em-cmd-bg)", ink: "var(--em-cmd-ink)", Icon: Zap },
-  event: { label: "领域事件", accent: "var(--em-evt-accent)", bg: "var(--em-evt-bg)", ink: "var(--em-evt-ink)", Icon: Flame },
-  read_model: { label: "视图", accent: "var(--em-rm-accent)", bg: "var(--em-rm-bg)", ink: "var(--em-rm-ink)", Icon: Eye },
-  automation: { label: "自动化", accent: "var(--em-auto-accent)", bg: "var(--em-auto-bg)", ink: "var(--em-auto-ink)", Icon: Cog },
+  command: {
+    label: "命令",
+    accent: "var(--em-cmd-accent)",
+    bg: "var(--em-cmd-bg)",
+    ink: "var(--em-cmd-ink)",
+    Icon: Zap,
+  },
+  event: {
+    label: "领域事件",
+    accent: "var(--em-evt-accent)",
+    bg: "var(--em-evt-bg)",
+    ink: "var(--em-evt-ink)",
+    Icon: Flame,
+  },
+  read_model: {
+    label: "视图",
+    accent: "var(--em-rm-accent)",
+    bg: "var(--em-rm-bg)",
+    ink: "var(--em-rm-ink)",
+    Icon: Eye,
+  },
+  automation: {
+    label: "自动化",
+    accent: "var(--em-auto-accent)",
+    bg: "var(--em-auto-bg)",
+    ink: "var(--em-auto-ink)",
+    Icon: Cog,
+  },
 } as const;
 
 export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
@@ -57,8 +71,14 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
         zIndex: 60,
       }}
     >
-      {/* 头部：只读标题 + 分步推演 + 提意见 */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 10,
+        }}
+      >
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
           <span
             style={{
@@ -77,7 +97,15 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
             <Icon size={11} />
             {meta.label}
           </span>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650, letterSpacing: "-0.015em", color: "var(--ink)" }}>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: 16,
+              fontWeight: 650,
+              letterSpacing: "-0.015em",
+              color: "var(--ink)",
+            }}
+          >
             {node.title}
           </h3>
         </div>
@@ -94,7 +122,6 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
         </button>
       </div>
 
-      {/* 节点说明（只读投影） */}
       <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.6, color: "var(--ink-secondary)" }}>
         {node.summary}
       </p>
@@ -141,7 +168,13 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-                  <Link2 size={13} style={{ color: b.role === "trigger" ? "var(--em-cmd-accent)" : "var(--em-rm-accent)", flexShrink: 0 }} />
+                  <Link2
+                    size={13}
+                    style={{
+                      color: b.role === "trigger" ? "var(--em-cmd-accent)" : "var(--em-rm-accent)",
+                      flexShrink: 0,
+                    }}
+                  />
                   <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--ink)" }}>
                     {b.label ?? b.flowId}
                   </span>
@@ -157,7 +190,9 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
 
       {node.fields.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>数据结构</span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>
+            数据结构
+          </span>
           <div
             style={{
               borderRadius: 9,
@@ -192,7 +227,9 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
 
       {node.gwt.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>验收场景</span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>
+            验收场景
+          </span>
           {node.gwt.map((spec) => (
             <div
               key={spec.id}
@@ -206,21 +243,39 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
                 gap: 6,
               }}
             >
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>{spec.title}</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5, lineHeight: 1.5 }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
+                {spec.title}
+              </span>
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  fontSize: 11.5,
+                  lineHeight: 1.5,
+                }}
+              >
                 {spec.given.map((g, i) => (
                   <div key={i}>
-                    <span style={{ color: "var(--em-evt-accent)", fontWeight: 600, marginRight: 6 }}>前置</span>
+                    <span
+                      style={{ color: "var(--em-evt-accent)", fontWeight: 600, marginRight: 6 }}
+                    >
+                      前置
+                    </span>
                     <span style={{ color: "var(--ink-secondary)" }}>{g}</span>
                   </div>
                 ))}
                 <div>
-                  <span style={{ color: "var(--em-cmd-accent)", fontWeight: 600, marginRight: 6 }}>当执行</span>
+                  <span style={{ color: "var(--em-cmd-accent)", fontWeight: 600, marginRight: 6 }}>
+                    当执行
+                  </span>
                   <span style={{ color: "var(--ink)" }}>{spec.when}</span>
                 </div>
                 {spec.then.map((t, i) => (
                   <div key={i}>
-                    <span style={{ color: "var(--em-rm-accent)", fontWeight: 600, marginRight: 6 }}>预期</span>
+                    <span style={{ color: "var(--em-rm-accent)", fontWeight: 600, marginRight: 6 }}>
+                      预期
+                    </span>
                     <span style={{ color: "var(--ink-secondary)" }}>{t}</span>
                   </div>
                 ))}
@@ -232,7 +287,9 @@ export const EventNodeInspector: React.FC<EventNodeInspectorProps> = ({
 
       {node.terms.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>领域词典</span>
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--ink-muted)" }}>
+            领域词典
+          </span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
             {node.terms.map((term) => (
               <button

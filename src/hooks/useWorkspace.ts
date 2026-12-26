@@ -1,156 +1,287 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FlowWorkspace } from "@shared/types";
+import type { FlowComment, FlowWorkspace, ViewportId } from "@shared/types";
 
-export type SyncStatus = "connecting" | "synced" | "saving" | "offline";
+export type LoadStatus = "loading" | "ready" | "saving" | "error";
+
+export interface LocalViewState {
+  screenPositions: Record<string, { x: number; y: number }>;
+  screenViewports: Record<string, ViewportId>;
+  board: { x: number; y: number; scale: number } | null;
+}
+
+const EMPTY_VIEW_STATE: LocalViewState = {
+  screenPositions: {},
+  screenViewports: {},
+  board: null,
+};
+
+function readLocalViewState(projectId: string): LocalViewState {
+  try {
+    const raw = window.localStorage.getItem(`flow:view:${projectId}`);
+    if (!raw) return EMPTY_VIEW_STATE;
+    const parsed = JSON.parse(raw) as Partial<LocalViewState>;
+    return {
+      screenPositions: parsed.screenPositions ?? {},
+      screenViewports: parsed.screenViewports ?? {},
+      board: parsed.board ?? null,
+    };
+  } catch {
+    return EMPTY_VIEW_STATE;
+  }
+}
+
+function writeLocalViewState(projectId: string, state: LocalViewState): void {
+  try {
+    window.localStorage.setItem(`flow:view:${projectId}`, JSON.stringify(state));
+  } catch {}
+}
 
 interface UseWorkspaceResult {
   workspace: FlowWorkspace | null;
-  syncStatus: SyncStatus;
-  lastSyncSource: "fs" | "client" | null;
-  canUndo: boolean;
-  canRedo: boolean;
-  updateWorkspace: (updater: (prev: FlowWorkspace) => FlowWorkspace, options?: { recordHistory?: boolean }) => void;
-  undo: () => void;
-  redo: () => void;
+  status: LoadStatus;
+  errorMessage: string | null;
+  viewState: LocalViewState;
+  refresh: (silent?: boolean) => Promise<void>;
+  setScreenPosition: (screenId: string, x: number, y: number) => void;
+  setScreenViewport: (screenId: string, viewport: ViewportId) => void;
+  setBoardTransform: (x: number, y: number, scale: number) => void;
+  createComment: (comment: FlowComment) => Promise<void>;
+  replyComment: (commentId: string, body: string) => Promise<void>;
+  toggleResolveComment: (commentId: string) => Promise<void>;
+  deleteComment: (commentId: string) => Promise<void>;
+  undoComments: () => Promise<void>;
 }
-
-const HISTORY_LIMIT = 40;
 
 export function useWorkspace(): UseWorkspaceResult {
   const [workspace, setWorkspace] = useState<FlowWorkspace | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>("connecting");
-  const [lastSyncSource, setLastSyncSource] = useState<"fs" | "client" | null>(null);
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [viewState, setViewState] = useState<LocalViewState>(EMPTY_VIEW_STATE);
 
-  const pastRef = useRef<FlowWorkspace[]>([]);
-  const futureRef = useRef<FlowWorkspace[]>([]);
-  const [, setHistoryTick] = useState(0);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commentHistoryRef = useRef<FlowComment[][]>([]);
+  const projectIdRef = useRef<string | null>(null);
 
-  const persist = useCallback((next: FlowWorkspace) => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    setSyncStatus("saving");
-    saveTimerRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/workspace", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(next),
-        });
-        if (res.ok) {
-          setSyncStatus("synced");
-          setLastSyncSource("client");
-        } else {
-          setSyncStatus("offline");
-        }
-      } catch {
-        setSyncStatus("offline");
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
+    try {
+      const res = await fetch("/api/workspace", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as FlowWorkspace;
+      setWorkspace(data);
+      setStatus("ready");
+      setErrorMessage(null);
+      if (projectIdRef.current !== data.project.id) {
+        projectIdRef.current = data.project.id;
+        setViewState(readLocalViewState(data.project.id));
       }
-    }, 140);
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    let ws: WebSocket | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    void refresh(false);
+    const onFocus = () => {
+      void refresh(true);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
 
-    const loadInitial = async () => {
-      try {
-        const res = await fetch("/api/workspace");
-        if (!res.ok) throw new Error("Failed to fetch workspace");
-        const data = (await res.json()) as FlowWorkspace;
-        if (active) {
-          setWorkspace(data);
-          setSyncStatus("synced");
-        }
-      } catch {
-        if (active) setSyncStatus("offline");
+  const patchViewState = useCallback((updater: (prev: LocalViewState) => LocalViewState) => {
+    setViewState((prev) => {
+      const next = updater(prev);
+      if (projectIdRef.current) {
+        writeLocalViewState(projectIdRef.current, next);
       }
-    };
-
-    const connectWs = () => {
-      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${proto}//${window.location.host}/ws`);
-      ws.onopen = () => {
-        if (active) setSyncStatus("synced");
-      };
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          if (msg.type === "workspace:updated" && msg.source === "fs" && msg.workspace && active) {
-            setWorkspace(msg.workspace as FlowWorkspace);
-            setLastSyncSource("fs");
-            setSyncStatus("synced");
-          }
-        } catch {}
-      };
-      ws.onclose = () => {
-        if (!active) return;
-        setSyncStatus("offline");
-        reconnectTimer = setTimeout(connectWs, 1500);
-      };
-    };
-
-    loadInitial();
-    connectWs();
-
-    return () => {
-      active = false;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (ws) ws.close();
-    };
-  }, []);
-
-  const updateWorkspace = useCallback(
-    (updater: (prev: FlowWorkspace) => FlowWorkspace, options?: { recordHistory?: boolean }) => {
-      const record = options?.recordHistory ?? true;
-      setWorkspace((prev) => {
-        if (!prev) return prev;
-        const next = updater(prev);
-        if (next === prev) return prev;
-        if (record) {
-          pastRef.current = [...pastRef.current.slice(-(HISTORY_LIMIT - 1)), prev];
-          futureRef.current = [];
-          setHistoryTick((t) => t + 1);
-        }
-        persist(next);
-        return next;
-      });
-    },
-    [persist],
-  );
-
-  const undo = useCallback(() => {
-    setWorkspace((prev) => {
-      if (!prev || pastRef.current.length === 0) return prev;
-      const previous = pastRef.current[pastRef.current.length - 1];
-      pastRef.current = pastRef.current.slice(0, -1);
-      futureRef.current = [prev, ...futureRef.current.slice(0, HISTORY_LIMIT - 1)];
-      setHistoryTick((t) => t + 1);
-      persist(previous);
-      return previous;
-    });
-  }, [persist]);
-
-  const redo = useCallback(() => {
-    setWorkspace((prev) => {
-      if (!prev || futureRef.current.length === 0) return prev;
-      const next = futureRef.current[0];
-      futureRef.current = futureRef.current.slice(1);
-      pastRef.current = [...pastRef.current.slice(-(HISTORY_LIMIT - 1)), prev];
-      setHistoryTick((t) => t + 1);
-      persist(next);
       return next;
     });
-  }, [persist]);
+  }, []);
+
+  const setScreenPosition = useCallback(
+    (screenId: string, x: number, y: number) => {
+      patchViewState((prev) => ({
+        ...prev,
+        screenPositions: { ...prev.screenPositions, [screenId]: { x, y } },
+      }));
+    },
+    [patchViewState],
+  );
+
+  const setScreenViewport = useCallback(
+    (screenId: string, viewport: ViewportId) => {
+      patchViewState((prev) => ({
+        ...prev,
+        screenViewports: { ...prev.screenViewports, [screenId]: viewport },
+      }));
+    },
+    [patchViewState],
+  );
+
+  const setBoardTransform = useCallback(
+    (x: number, y: number, scale: number) => {
+      patchViewState((prev) => ({
+        ...prev,
+        board: { x, y, scale },
+      }));
+    },
+    [patchViewState],
+  );
+
+  const createComment = useCallback(async (comment: FlowComment) => {
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      commentHistoryRef.current = [...commentHistoryRef.current.slice(-19), prev.comments];
+      return { ...prev, comments: [comment, ...prev.comments] };
+    });
+    setStatus("saving");
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(comment),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { comments: FlowComment[] };
+      setWorkspace((prev) => (prev ? { ...prev, comments: data.comments } : prev));
+      setStatus("ready");
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const replyComment = useCallback(async (commentId: string, body: string) => {
+    const now = new Date().toISOString();
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      commentHistoryRef.current = [...commentHistoryRef.current.slice(-19), prev.comments];
+      return {
+        ...prev,
+        comments: prev.comments.map((c) =>
+          c.id === commentId
+            ? {
+                ...c,
+                updatedAt: now,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: `m-${Date.now()}`,
+                    author: "human",
+                    authorName: "你",
+                    body,
+                    createdAt: now,
+                  },
+                ],
+              }
+            : c,
+        ),
+      };
+    });
+    setStatus("saving");
+    try {
+      const res = await fetch(`/api/comments/${encodeURIComponent(commentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reply: { body, author: "human", authorName: "你" } }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { comments: FlowComment[] };
+      setWorkspace((prev) => (prev ? { ...prev, comments: data.comments } : prev));
+      setStatus("ready");
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const toggleResolveComment = useCallback(async (commentId: string) => {
+    let nextStatus: "open" | "resolved" = "resolved";
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      commentHistoryRef.current = [...commentHistoryRef.current.slice(-19), prev.comments];
+      const existing = prev.comments.find((c) => c.id === commentId);
+      nextStatus = existing?.status === "open" ? "resolved" : "open";
+      return {
+        ...prev,
+        comments: prev.comments.map((c) =>
+          c.id === commentId
+            ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() }
+            : c,
+        ),
+      };
+    });
+    setStatus("saving");
+    try {
+      const res = await fetch(`/api/comments/${encodeURIComponent(commentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { comments: FlowComment[] };
+      setWorkspace((prev) => (prev ? { ...prev, comments: data.comments } : prev));
+      setStatus("ready");
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const deleteComment = useCallback(async (commentId: string) => {
+    setWorkspace((prev) => {
+      if (!prev) return prev;
+      commentHistoryRef.current = [...commentHistoryRef.current.slice(-19), prev.comments];
+      return { ...prev, comments: prev.comments.filter((c) => c.id !== commentId) };
+    });
+    setStatus("saving");
+    try {
+      const res = await fetch(`/api/comments/${encodeURIComponent(commentId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { comments: FlowComment[] };
+      setWorkspace((prev) => (prev ? { ...prev, comments: data.comments } : prev));
+      setStatus("ready");
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const undoComments = useCallback(async () => {
+    const previous = commentHistoryRef.current.pop();
+    if (!previous) return;
+    setWorkspace((prev) => (prev ? { ...prev, comments: previous } : prev));
+    setStatus("saving");
+    try {
+      const res = await fetch("/api/comments", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ comments: previous }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setStatus("ready");
+    } catch (err) {
+      setStatus("error");
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
 
   return {
     workspace,
-    syncStatus,
-    lastSyncSource,
-    canUndo: pastRef.current.length > 0,
-    canRedo: futureRef.current.length > 0,
-    updateWorkspace,
-    undo,
-    redo,
+    status,
+    errorMessage,
+    viewState,
+    refresh,
+    setScreenPosition,
+    setScreenViewport,
+    setBoardTransform,
+    createComment,
+    replyComment,
+    toggleResolveComment,
+    deleteComment,
+    undoComments,
   };
 }

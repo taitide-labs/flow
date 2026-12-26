@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   BookOpen,
   FileOutput,
   Hand,
@@ -9,25 +10,38 @@ import {
   MousePointer2,
   MousePointerClick,
   Palette,
+  RefreshCw,
   ScanEye,
   Search,
   Sun,
 } from "lucide-react";
 import {
-  BREAKPOINTS,
-  type BreakpointId,
+  resolveDeviceChrome,
+  VIEWPORTS,
   type CommentCategory,
   type EventHotspot,
+  type EventModel,
   type EventNode,
   type FlowComment,
   type HoveredDomInfo,
   type IframeDomRect,
+  type ViewportId,
 } from "@shared/types";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { buildWalkthroughSteps, collectCausalSubgraph, computeEventBoardLayout, type WalkthroughStep } from "@/canvas/eventLayout";
-import { ScreenFrame, SCREEN_CHROME_HEIGHT, SCREEN_HEADER_HEIGHT, type CanvasTool } from "@/components/ScreenFrame";
+import {
+  buildWalkthroughSteps,
+  collectCausalSubgraph,
+  computeEventBoardLayout,
+  type WalkthroughStep,
+} from "@/canvas/eventLayout";
+import {
+  ScreenFrame,
+  SCREEN_CHROME_HEIGHT,
+  SCREEN_HEADER_HEIGHT,
+  type CanvasTool,
+} from "@/components/ScreenFrame";
 import { EventModelBoard, type ResizeCorner } from "@/components/EventModelBoard";
-import { CausalWires } from "@/components/CausalWires";
+import { CausalWires, type ResolvedScreenGeometry } from "@/components/CausalWires";
 import { DesignSystemCard } from "@/components/DesignSystemCard";
 import { EventNodeInspector } from "@/components/EventNodeInspector";
 import { CommentDrawer, type CommentDraftAnchor } from "@/components/CommentDrawer";
@@ -57,7 +71,21 @@ const EMPTY_FLOW_MAP: Record<string, { title: string; kind: string; nodeId: stri
 const EMPTY_NODE_SET = new Set<string>();
 
 export function App() {
-  const { workspace, syncStatus, lastSyncSource, updateWorkspace, undo } = useWorkspace();
+  const {
+    workspace,
+    status,
+    errorMessage,
+    viewState,
+    refresh,
+    setScreenPosition,
+    setScreenViewport,
+    setBoardTransform,
+    createComment,
+    replyComment,
+    toggleResolveComment,
+    deleteComment,
+    undoComments,
+  } = useWorkspace();
 
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tool, setTool] = useState<CanvasTool>("select");
@@ -75,8 +103,13 @@ export function App() {
   const [hoveredEventNodeId, setHoveredEventNodeId] = useState<string | null>(null);
 
   const [hoveredDom, setHoveredDom] = useState<HoveredDomInfo | null>(null);
-  const [flowRectsByScreen, setFlowRectsByScreen] = useState<Record<string, Record<string, IframeDomRect>>>({});
-  const [selectorRectsByScreen, setSelectorRectsByScreen] = useState<Record<string, Record<string, IframeDomRect>>>({});
+  const [flowRectsByScreen, setFlowRectsByScreen] = useState<
+    Record<string, Record<string, IframeDomRect>>
+  >({});
+  const [selectorRectsByScreen, setSelectorRectsByScreen] = useState<
+    Record<string, Record<string, IframeDomRect>>
+  >({});
+  const [contentHeightByScreen, setContentHeightByScreen] = useState<Record<string, number>>({});
 
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [designOpen, setDesignOpen] = useState(false);
@@ -99,11 +132,14 @@ export function App() {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const iframeMapRef = useRef<Record<string, HTMLIFrameElement | null>>({});
 
-  const showToast = useCallback((message: string, action?: { label: string; onClick: () => void }) => {
-    setToast({ message, actionLabel: action?.label, onAction: action?.onClick });
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), action ? 4800 : 2400);
-  }, []);
+  const showToast = useCallback(
+    (message: string, action?: { label: string; onClick: () => void }) => {
+      setToast({ message, actionLabel: action?.label, onAction: action?.onClick });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(null), action ? 4800 : 2400);
+    },
+    [],
+  );
 
   const applyCursorZoom = useCallback((cursorX: number, cursorY: number, deltaY: number) => {
     setViewport((prev) => {
@@ -123,20 +159,41 @@ export function App() {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  useEffect(() => {
-    if (lastSyncSource === "fs") {
-      showToast("已同步更新");
-    }
-  }, [lastSyncSource, workspace?.project.updatedAt, showToast]);
-
   const registerIframe = useCallback((screenId: string, el: HTMLIFrameElement | null) => {
     iframeMapRef.current[screenId] = el;
   }, []);
 
+  const effectiveModel = useMemo<EventModel | null>(() => {
+    if (!workspace) return null;
+    if (!viewState.board) return workspace.model;
+    return {
+      ...workspace.model,
+      x: viewState.board.x,
+      y: viewState.board.y,
+      scale: viewState.board.scale,
+    };
+  }, [workspace, viewState.board]);
+
   const boardLayout = useMemo(
-    () => (workspace ? computeEventBoardLayout(workspace.model) : null),
-    [workspace],
+    () => (effectiveModel ? computeEventBoardLayout(effectiveModel) : null),
+    [effectiveModel],
   );
+
+  const resolvedScreens = useMemo<ResolvedScreenGeometry[]>(() => {
+    if (!workspace) return [];
+    return workspace.screens.map((screen) => {
+      const pos = viewState.screenPositions[screen.id];
+      const storedVp = viewState.screenViewports[screen.id];
+      const viewportId: ViewportId =
+        storedVp && screen.viewports.includes(storedVp) ? storedVp : screen.defaultViewport;
+      return {
+        screen,
+        x: pos ? pos.x : screen.x,
+        y: pos ? pos.y : screen.y,
+        viewport: viewportId,
+      };
+    });
+  }, [workspace, viewState.screenPositions, viewState.screenViewports]);
 
   const nodeNameByFlowIdByScreen = useMemo(() => {
     const map: Record<string, Record<string, { title: string; kind: string; nodeId: string }>> = {};
@@ -150,48 +207,72 @@ export function App() {
     return map;
   }, [workspace]);
 
-  const zoomToBounds = useCallback((minX: number, minY: number, maxX: number, maxY: number, pad = 76) => {
-    const el = canvasRef.current;
-    const vw = el ? el.clientWidth : window.innerWidth;
-    const vh = el ? el.clientHeight : window.innerHeight;
-    const contentW = Math.max(200, maxX - minX);
-    const contentH = Math.max(200, maxY - minY);
-    const zoom = Math.min(1.05, Math.max(0.22, Math.min((vw - pad * 2) / contentW, (vh - pad * 2) / contentH)));
-    const x = (vw - contentW * zoom) / 2 - minX * zoom;
-    const y = (vh - contentH * zoom) / 2 - minY * zoom;
-    setViewport({ x, y, zoom });
-  }, []);
+  const zoomToBounds = useCallback(
+    (minX: number, minY: number, maxX: number, maxY: number, pad = 76) => {
+      const el = canvasRef.current;
+      const vw = el ? el.clientWidth : window.innerWidth;
+      const vh = el ? el.clientHeight : window.innerHeight;
+      const contentW = Math.max(200, maxX - minX);
+      const contentH = Math.max(200, maxY - minY);
+      const zoom = Math.min(
+        1.05,
+        Math.max(0.22, Math.min((vw - pad * 2) / contentW, (vh - pad * 2) / contentH)),
+      );
+      const x = (vw - contentW * zoom) / 2 - minX * zoom;
+      const y = (vh - contentH * zoom) / 2 - minY * zoom;
+      setViewport({ x, y, zoom });
+    },
+    [],
+  );
+
+  const screenBoxHeight = useCallback(
+    (geom: ResolvedScreenGeometry) => {
+      const vp = VIEWPORTS[geom.viewport];
+      const chrome = resolveDeviceChrome(
+        geom.screen.platform,
+        geom.viewport,
+        geom.screen.deviceChrome,
+      );
+      const measured = contentHeightByScreen[geom.screen.id];
+      const bodyH =
+        geom.screen.layout === "page" && measured
+          ? Math.max(vp.height, Math.min(measured, 3600))
+          : vp.height;
+      return SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[chrome] + bodyH;
+    },
+    [contentHeightByScreen],
+  );
 
   const zoomToLayer = useCallback(
     (targetLayer: CanvasLayer) => {
-      if (!workspace || !boardLayout) return;
+      if (!effectiveModel || !boardLayout) return;
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
       let maxY = -Infinity;
 
       if (targetLayer !== "model") {
-        for (const s of workspace.screens) {
-          const bp = BREAKPOINTS[s.breakpoint];
-          minX = Math.min(minX, s.x);
-          minY = Math.min(minY, s.y);
-          maxX = Math.max(maxX, s.x + bp.width);
-          maxY = Math.max(maxY, s.y + bp.height + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[s.deviceChrome]);
+        for (const geom of resolvedScreens) {
+          const vp = VIEWPORTS[geom.viewport];
+          minX = Math.min(minX, geom.x);
+          minY = Math.min(minY, geom.y);
+          maxX = Math.max(maxX, geom.x + vp.width);
+          maxY = Math.max(maxY, geom.y + screenBoxHeight(geom));
         }
       }
 
-      if (targetLayer !== "screens") {
-        minX = Math.min(minX, workspace.model.x);
-        minY = Math.min(minY, workspace.model.y - 40);
-        maxX = Math.max(maxX, workspace.model.x + boardLayout.width);
-        maxY = Math.max(maxY, workspace.model.y + boardLayout.height);
+      if (targetLayer !== "screens" && effectiveModel.slices.length > 0) {
+        minX = Math.min(minX, effectiveModel.x);
+        minY = Math.min(minY, effectiveModel.y - 40);
+        maxX = Math.max(maxX, effectiveModel.x + boardLayout.width);
+        maxY = Math.max(maxY, effectiveModel.y + boardLayout.height);
       }
 
       if (Number.isFinite(minX)) {
         zoomToBounds(minX, minY, maxX, maxY, 76);
       }
     },
-    [workspace, boardLayout, zoomToBounds],
+    [effectiveModel, boardLayout, resolvedScreens, screenBoxHeight, zoomToBounds],
   );
 
   const zoomToFitAll = useCallback(() => {
@@ -215,27 +296,25 @@ export function App() {
 
   const zoomToScreen = useCallback(
     (screenId: string) => {
-      if (!workspace) return;
-      const s = workspace.screens.find((item) => item.id === screenId);
-      if (!s) return;
-      const bp = BREAKPOINTS[s.breakpoint];
-      zoomToBounds(s.x, s.y, s.x + bp.width, s.y + bp.height + SCREEN_HEADER_HEIGHT + SCREEN_CHROME_HEIGHT[s.deviceChrome], 96);
+      const geom = resolvedScreens.find((item) => item.screen.id === screenId);
+      if (!geom) return;
+      const vp = VIEWPORTS[geom.viewport];
+      zoomToBounds(geom.x, geom.y, geom.x + vp.width, geom.y + screenBoxHeight(geom), 96);
     },
-    [workspace, zoomToBounds],
+    [resolvedScreens, screenBoxHeight, zoomToBounds],
   );
 
   const zoomToEventBoard = useCallback(() => {
-    if (!workspace || !boardLayout) return;
+    if (!effectiveModel || !boardLayout) return;
     zoomToBounds(
-      workspace.model.x,
-      workspace.model.y - 40,
-      workspace.model.x + boardLayout.width,
-      workspace.model.y + boardLayout.height,
+      effectiveModel.x,
+      effectiveModel.y - 40,
+      effectiveModel.x + boardLayout.width,
+      effectiveModel.y + boardLayout.height,
       72,
     );
-  }, [workspace, boardLayout, zoomToBounds]);
+  }, [effectiveModel, boardLayout, zoomToBounds]);
 
-  // 显式触发事件流分步推演（仅从事件建模「▶ 推演」、节点详情或 X-Ray 命令标签触发，不与页面交互冲突！）
   const startWalkthrough = useCallback(
     (seedNodeId: string) => {
       if (!workspace) return;
@@ -280,7 +359,6 @@ export function App() {
   const [lastTriggeredNodeId, setLastTriggeredNodeId] = useState<string | null>(null);
   const triggerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 页面交互模式下点击原型按钮：不打断原型操作，仅柔和高亮对应事件链路并提供一键分步演示入口
   const notifyPrototypeTrigger = useCallback(
     (commandId: string) => {
       if (!workspace) return;
@@ -297,13 +375,24 @@ export function App() {
     [workspace, showToast, startWalkthrough],
   );
 
-  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、交互温和提示、双指缩放转发）
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
-      if (!msg || typeof msg !== "object" || typeof msg.type !== "string") return;
+      if (
+        !msg ||
+        typeof msg !== "object" ||
+        typeof msg.type !== "string" ||
+        typeof msg.screenId !== "string"
+      ) {
+        return;
+      }
 
-      if (msg.type === "flow:rects" && typeof msg.screenId === "string") {
+      const expectedIframe = iframeMapRef.current[msg.screenId];
+      if (!expectedIframe || event.source !== expectedIframe.contentWindow) {
+        return;
+      }
+
+      if (msg.type === "flow:rects") {
         const nextFlow = msg.flowRects ?? {};
         const nextSel = msg.selectorRects ?? {};
         setFlowRectsByScreen((prev) => {
@@ -314,6 +403,11 @@ export function App() {
           if (JSON.stringify(prev[msg.screenId]) === JSON.stringify(nextSel)) return prev;
           return { ...prev, [msg.screenId]: nextSel };
         });
+      } else if (msg.type === "flow:contentHeight" && typeof msg.height === "number") {
+        const h = Math.round(msg.height);
+        setContentHeightByScreen((prev) =>
+          prev[msg.screenId] === h ? prev : { ...prev, [msg.screenId]: h },
+        );
       } else if (msg.type === "flow:hover") {
         setHoveredDom(msg.info ?? null);
       } else if (msg.type === "flow:pick" && msg.info) {
@@ -325,14 +419,15 @@ export function App() {
         setActiveCommentId(null);
       } else if (msg.type === "flow:trigger" && typeof msg.commandId === "string") {
         notifyPrototypeTrigger(msg.commandId);
-      } else if (msg.type === "flow:wheelZoom" && typeof msg.screenId === "string") {
-        const iframe = iframeMapRef.current[msg.screenId];
+      } else if (msg.type === "flow:wheelZoom") {
         const canvasEl = canvasRef.current;
-        if (!iframe || !canvasEl) return;
-        const iframeRect = iframe.getBoundingClientRect();
+        if (!canvasEl) return;
+        const iframeRect = expectedIframe.getBoundingClientRect();
         const canvasRect = canvasEl.getBoundingClientRect();
-        const scaleX = iframe.clientWidth > 0 ? iframeRect.width / iframe.clientWidth : 1;
-        const scaleY = iframe.clientHeight > 0 ? iframeRect.height / iframe.clientHeight : 1;
+        const scaleX =
+          expectedIframe.clientWidth > 0 ? iframeRect.width / expectedIframe.clientWidth : 1;
+        const scaleY =
+          expectedIframe.clientHeight > 0 ? iframeRect.height / expectedIframe.clientHeight : 1;
         const cursorX = iframeRect.left - canvasRect.left + (Number(msg.clientX) || 0) * scaleX;
         const cursorY = iframeRect.top - canvasRect.top + (Number(msg.clientY) || 0) * scaleY;
         applyCursorZoom(cursorX, cursorY, Number(msg.deltaY) || 0);
@@ -389,7 +484,15 @@ export function App() {
       visitedNodeIds: null as Set<string> | null,
       visitedEdgeIds: null as Set<string> | null,
     };
-  }, [workspace, walkthroughState, hoveredDom, hoveredEventNodeId, selectedEventNodeId, lastTriggeredNodeId, nodeNameByFlowIdByScreen]);
+  }, [
+    workspace,
+    walkthroughState,
+    hoveredDom,
+    hoveredEventNodeId,
+    selectedEventNodeId,
+    lastTriggeredNodeId,
+    nodeNameByFlowIdByScreen,
+  ]);
 
   const highlightedFlowIdsByScreen = useMemo(() => {
     const out: Record<string, string[]> = {};
@@ -419,8 +522,10 @@ export function App() {
     if (!el || !isCanvasReady) return;
 
     const onWheel = (e: WheelEvent) => {
-      // 任何悬浮面板、抽屉、弹窗、遮罩层或工具栏内部滚轮绝不穿透到底层画布
-      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) {
+      if (
+        e.target instanceof Element &&
+        e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")
+      ) {
         return;
       }
 
@@ -445,12 +550,22 @@ export function App() {
 
     let lastGestureScale = 1;
     const onGestureStart = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")
+      ) {
+        return;
+      }
       e.preventDefault();
       lastGestureScale = 1;
     };
     const onGestureChange = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")
+      ) {
+        return;
+      }
       e.preventDefault();
       const ge = e as unknown as { scale?: number; clientX?: number; clientY?: number };
       const scale = ge.scale ?? 1;
@@ -544,6 +659,8 @@ export function App() {
         setInteractiveScreenId(null);
       } else if (key === "x") {
         setXray((v) => !v);
+      } else if (key === "r" && !e.metaKey && !e.ctrlKey) {
+        void refresh(false).then(() => showToast("已刷新工作区"));
       } else if (e.shiftKey && e.key === "!") {
         e.preventDefault();
         zoomToFitAll();
@@ -571,7 +688,17 @@ export function App() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [tool, zoomToFitAll, zoomToScreen, zoomToEventBoard, selectedScreenId, selectedBoard, walkthroughSteps]);
+  }, [
+    tool,
+    zoomToFitAll,
+    zoomToScreen,
+    zoomToEventBoard,
+    selectedScreenId,
+    selectedBoard,
+    walkthroughSteps,
+    refresh,
+    showToast,
+  ]);
 
   const startCanvasPan = (e: React.PointerEvent) => {
     const startX = e.clientX;
@@ -579,7 +706,11 @@ export function App() {
     const origX = viewport.x;
     const origY = viewport.y;
     const onMove = (mv: PointerEvent) => {
-      setViewport((prev) => ({ ...prev, x: origX + (mv.clientX - startX), y: origY + (mv.clientY - startY) }));
+      setViewport((prev) => ({
+        ...prev,
+        x: origX + (mv.clientX - startX),
+        y: origY + (mv.clientY - startY),
+      }));
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -593,7 +724,7 @@ export function App() {
     e: React.PointerEvent,
     origX: number,
     origY: number,
-    onDrag: (nx: number, ny: number, isFinal: boolean) => void,
+    onDrag: (nx: number, ny: number) => void,
   ) => {
     if (spacePanning || tool === "pan") {
       startCanvasPan(e);
@@ -613,14 +744,14 @@ export function App() {
       if (!moved && Math.hypot(mv.clientX - startX, mv.clientY - startY) < 4) return;
       moved = true;
       const { nx, ny } = computePos(mv);
-      onDrag(nx, ny, false);
+      onDrag(nx, ny);
     };
     const onUp = (mv: PointerEvent) => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       if (moved) {
         const { nx, ny } = computePos(mv);
-        onDrag(nx, ny, true);
+        onDrag(nx, ny);
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -628,14 +759,14 @@ export function App() {
   };
 
   const startBoardResize = (e: React.PointerEvent, corner: ResizeCorner) => {
-    if (!workspace || !boardLayout) return;
+    if (!effectiveModel || !boardLayout) return;
     const startX = e.clientX;
     const startY = e.clientY;
-    const origScale = workspace.model.scale ?? 1;
+    const origScale = effectiveModel.scale ?? 1;
     const origWidth = boardLayout.width;
     const origHeight = boardLayout.height;
-    const origX = workspace.model.x;
-    const origY = workspace.model.y;
+    const origX = effectiveModel.x;
+    const origY = effectiveModel.y;
     const z = viewport.zoom;
     const isLeft = corner === "nw" || corner === "sw";
     const isTop = corner === "nw" || corner === "ne";
@@ -643,11 +774,11 @@ export function App() {
     const computeNext = (mv: PointerEvent) => {
       const dxWorld = ((mv.clientX - startX) / z) * (isLeft ? -1 : 1);
       const dyWorld = ((mv.clientY - startY) / z) * (isTop ? -1 : 1);
-      // 综合水平与垂直拖拽增量，平滑等比缩放画板
       const ratioX = (origWidth + dxWorld) / Math.max(300, origWidth);
       const ratioY = (origHeight + dyWorld) / Math.max(240, origHeight);
       const dominantRatio = Math.abs(ratioX - 1) >= Math.abs(ratioY - 1) ? ratioX : ratioY;
-      const nextScale = Math.round(Math.min(1.85, Math.max(0.65, origScale * dominantRatio)) * 100) / 100;
+      const nextScale =
+        Math.round(Math.min(1.85, Math.max(0.65, origScale * dominantRatio)) * 100) / 100;
       const factor = nextScale / origScale;
       const nextX = isLeft ? Math.round((origX + origWidth * (1 - factor)) / 10) * 10 : origX;
       const nextY = isTop ? Math.round((origY + origHeight * (1 - factor)) / 10) * 10 : origY;
@@ -656,19 +787,13 @@ export function App() {
 
     const onMove = (mv: PointerEvent) => {
       const { nextScale, nextX, nextY } = computeNext(mv);
-      updateWorkspace(
-        (prev) => ({ ...prev, model: { ...prev.model, scale: nextScale, x: nextX, y: nextY } }),
-        { recordHistory: false },
-      );
+      setBoardTransform(nextX, nextY, nextScale);
     };
     const onUp = (mv: PointerEvent) => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       const { nextScale, nextX, nextY } = computeNext(mv);
-      updateWorkspace(
-        (prev) => ({ ...prev, model: { ...prev.model, scale: nextScale, x: nextX, y: nextY } }),
-        { recordHistory: true },
-      );
+      setBoardTransform(nextX, nextY, nextScale);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -697,7 +822,9 @@ export function App() {
           eventNodeId: draftCommentAnchor.hotspot.targetNodeId,
           category,
           status: "open",
-          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          messages: [
+            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
+          ],
           createdAt: now,
           updatedAt: now,
         };
@@ -707,7 +834,9 @@ export function App() {
           targetType: "design_system",
           category,
           status: "open",
-          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          messages: [
+            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
+          ],
           createdAt: now,
           updatedAt: now,
         };
@@ -718,7 +847,9 @@ export function App() {
           eventNodeId: draftCommentAnchor.eventNodeId,
           category,
           status: "open",
-          messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+          messages: [
+            { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
+          ],
           createdAt: now,
           updatedAt: now,
         };
@@ -734,13 +865,15 @@ export function App() {
         elementText: draftCommentAnchor.text,
         category,
         status: "open",
-        messages: [{ id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
+        messages: [
+          { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now },
+        ],
         createdAt: now,
         updatedAt: now,
       };
     }
 
-    updateWorkspace((prev) => ({ ...prev, comments: [newComment, ...prev.comments] }));
+    void createComment(newComment);
     setDraftCommentAnchor(null);
     setActiveCommentId(id);
     setTool("select");
@@ -775,7 +908,7 @@ export function App() {
     }
   };
 
-  if (!workspace || !boardLayout) {
+  if (!workspace || !effectiveModel || !boardLayout) {
     return (
       <div
         style={{
@@ -788,15 +921,16 @@ export function App() {
           fontSize: 13,
         }}
       >
-        正在加载工作区...
+        {errorMessage ? `加载失败：${errorMessage}` : "正在加载工作区..."}
       </div>
     );
   }
 
   const effectiveTool = spacePanning ? "pan" : tool;
   const openCommentsCount = workspace.comments.filter((c) => c.status === "open").length;
+  const errorIssues = (workspace.issues ?? []).filter((i) => i.severity === "error");
   const selectedEventNode = selectedEventNodeId
-    ? workspace.model.nodes.find((n) => n.id === selectedEventNodeId) ?? null
+    ? (workspace.model.nodes.find((n) => n.id === selectedEventNodeId) ?? null)
     : null;
 
   const dotStep = Math.max(12, 24 * viewport.zoom);
@@ -827,10 +961,10 @@ export function App() {
         backgroundImage: "radial-gradient(circle, var(--canvas-dot) 1px, transparent 1px)",
         backgroundSize: `${dotStep}px ${dotStep}px`,
         backgroundPosition: `${viewport.x % dotStep}px ${viewport.y % dotStep}px`,
-        cursor: effectiveTool === "pan" ? "grab" : effectiveTool === "comment" ? "crosshair" : "default",
+        cursor:
+          effectiveTool === "pan" ? "grab" : effectiveTool === "comment" ? "crosshair" : "default",
       }}
     >
-      {/* 无限画布世界层：AI 只读投射的单一主屏 + 标准四层事件建模 */}
       <div
         style={{
           position: "absolute",
@@ -841,57 +975,50 @@ export function App() {
         }}
       >
         {layer !== "model" &&
-          workspace.screens.map((screen) => (
+          resolvedScreens.map((geom) => (
             <ScreenFrame
-              key={screen.id}
-              screen={screen}
+              key={geom.screen.id}
+              screen={geom.screen}
+              x={geom.x}
+              y={geom.y}
+              activeViewport={geom.viewport}
+              measuredContentHeight={contentHeightByScreen[geom.screen.id]}
               tokens={workspace.tokens}
               tool={effectiveTool}
               xray={xray}
-              isSelected={selectedScreenId === screen.id}
-              isInteractive={interactiveScreenId === screen.id}
+              isSelected={selectedScreenId === geom.screen.id}
+              isInteractive={interactiveScreenId === geom.screen.id}
               zoom={viewport.zoom}
-              comments={commentsByScreen[screen.id] ?? EMPTY_COMMENTS}
+              comments={commentsByScreen[geom.screen.id] ?? EMPTY_COMMENTS}
               activeCommentId={activeCommentId}
               hoveredDom={hoveredDom}
-              highlightedFlowIds={highlightedFlowIdsByScreen[screen.id] ?? EMPTY_STRINGS}
-              flowRects={flowRectsByScreen[screen.id] ?? EMPTY_RECTS}
-              selectorRects={selectorRectsByScreen[screen.id] ?? EMPTY_RECTS}
-              nodeNameByFlowId={nodeNameByFlowIdByScreen[screen.id] ?? EMPTY_FLOW_MAP}
+              highlightedFlowIds={highlightedFlowIdsByScreen[geom.screen.id] ?? EMPTY_STRINGS}
+              flowRects={flowRectsByScreen[geom.screen.id] ?? EMPTY_RECTS}
+              selectorRects={selectorRectsByScreen[geom.screen.id] ?? EMPTY_RECTS}
+              nodeNameByFlowId={nodeNameByFlowIdByScreen[geom.screen.id] ?? EMPTY_FLOW_MAP}
               onSelect={() => {
-                setSelectedScreenId(screen.id);
+                setSelectedScreenId(geom.screen.id);
                 setSelectedBoard(false);
                 setSelectedEventNodeId(null);
               }}
               onDragStart={(e) =>
-                startEntityDrag(e, screen.x, screen.y, (nx, ny, isFinal) => {
-                  updateWorkspace(
-                    (prev) => ({
-                      ...prev,
-                      screens: prev.screens.map((s) => (s.id === screen.id ? { ...s, x: nx, y: ny } : s)),
-                    }),
-                    { recordHistory: isFinal },
-                  );
+                startEntityDrag(e, geom.x, geom.y, (nx, ny) => {
+                  setScreenPosition(geom.screen.id, nx, ny);
                 })
               }
-              onChangeBreakpoint={(bp: BreakpointId) => {
-                updateWorkspace((prev) => ({
-                  ...prev,
-                  screens: prev.screens.map((s) =>
-                    s.id === screen.id ? { ...s, breakpoint: bp, deviceChrome: BREAKPOINTS[bp].defaultChrome } : s,
-                  ),
-                }));
+              onChangeViewport={(vp: ViewportId) => {
+                setScreenViewport(geom.screen.id, vp);
               }}
               onToggleInteract={() => {
                 setTool("select");
-                setInteractiveScreenId((cur) => (cur === screen.id ? null : screen.id));
+                setInteractiveScreenId((cur) => (cur === geom.screen.id ? null : geom.screen.id));
               }}
               onToggleCommentMode={() => {
                 setInteractiveScreenId(null);
                 setTool((cur) => (cur === "comment" ? "select" : "comment"));
               }}
               onToggleXRay={() => setXray((v) => !v)}
-              onFocusScreen={() => zoomToScreen(screen.id)}
+              onFocusScreen={() => zoomToScreen(geom.screen.id)}
               onHoverFlowNode={setHoveredEventNodeId}
               onSelectFlowNode={(nodeId) => {
                 setSelectedEventNodeId(nodeId);
@@ -909,9 +1036,9 @@ export function App() {
             />
           ))}
 
-        {layer !== "screens" && (
+        {layer !== "screens" && effectiveModel.slices.length > 0 && (
           <EventModelBoard
-            model={workspace.model}
+            model={effectiveModel}
             layout={boardLayout}
             comments={workspace.comments}
             isSelected={selectedBoard}
@@ -927,11 +1054,8 @@ export function App() {
               setSelectedScreenId(null);
             }}
             onDragBoardStart={(e) =>
-              startEntityDrag(e, workspace.model.x, workspace.model.y, (nx, ny, isFinal) => {
-                updateWorkspace(
-                  (prev) => ({ ...prev, model: { ...prev.model, x: nx, y: ny } }),
-                  { recordHistory: isFinal },
-                );
+              startEntityDrag(e, effectiveModel.x, effectiveModel.y, (nx, ny) => {
+                setBoardTransform(nx, ny, effectiveModel.scale ?? 1);
               })
             }
             onResizeBoardStart={startBoardResize}
@@ -955,11 +1079,11 @@ export function App() {
           />
         )}
 
-        {layer !== "screens" && (
+        {layer !== "screens" && effectiveModel.slices.length > 0 && (
           <CausalWires
-            model={workspace.model}
+            model={effectiveModel}
             layout={boardLayout}
-            screens={layer === "all" ? workspace.screens : []}
+            screens={layer === "all" ? resolvedScreens : []}
             flowRectsByScreen={flowRectsByScreen}
             activeNodeIds={activeSubgraph ? activeSubgraph.nodeIds : null}
             activeEdgeIds={activeSubgraph ? activeSubgraph.edgeIds : null}
@@ -970,9 +1094,6 @@ export function App() {
         )}
       </div>
 
-      {/* === 极简评审界面层（AI 编写 · 人类评审） === */}
-
-      {/* 左上：只读项目标识 + 实时同步灯 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -981,10 +1102,10 @@ export function App() {
           top: 14,
           left: 16,
           height: 42,
-          padding: "0 14px 0 10px",
+          padding: "0 8px 0 10px",
           display: "flex",
           alignItems: "center",
-          gap: 10,
+          gap: 9,
           zIndex: 50,
         }}
       >
@@ -1003,33 +1124,50 @@ export function App() {
         >
           F
         </div>
-        <span style={{ fontSize: 13.5, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--ink)" }}>
+        <span
+          style={{
+            fontSize: 13.5,
+            fontWeight: 600,
+            letterSpacing: "-0.015em",
+            color: "var(--ink)",
+          }}
+        >
           {workspace.project.name}
         </span>
-        <span
-          data-tip={
-            syncStatus === "synced"
-              ? "已同步"
-              : syncStatus === "saving"
-                ? "同步中"
-                : "连接断开"
-          }
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 28, height: 28 }}
+          data-tip="刷新工作区 (R)"
           data-tip-side="bottom"
-          style={{
-            width: 7,
-            height: 7,
-            borderRadius: 999,
-            background:
-              syncStatus === "synced"
-                ? "var(--success)"
-                : syncStatus === "saving"
-                  ? "var(--warn)"
-                  : "var(--danger)",
+          onClick={() => {
+            void refresh(false).then(() => showToast("已刷新工作区"));
           }}
-        />
+        >
+          <RefreshCw size={13} style={{ opacity: status === "loading" ? 0.5 : 1 }} />
+        </button>
+        {errorIssues.length > 0 && (
+          <span
+            data-tip={`${errorIssues[0].file}: ${errorIssues[0].message}`}
+            data-tip-side="bottom"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "2px 7px",
+              borderRadius: 999,
+              background: "color-mix(in oklch, var(--danger) 14%, transparent)",
+              color: "var(--danger)",
+              fontSize: 11,
+              fontWeight: 600,
+            }}
+          >
+            <AlertTriangle size={12} />
+            <span className="tabular">{errorIssues.length}</span>
+          </span>
+        )}
       </div>
 
-      {/* 顶中：渐进式视图聚焦切换 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -1064,7 +1202,6 @@ export function App() {
         ))}
       </div>
 
-      {/* 右上：按需参考面板 + 导出评审意见给 AI */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -1077,7 +1214,10 @@ export function App() {
           zIndex: 50,
         }}
       >
-        <div className="chrome-pill" style={{ padding: 4, display: "flex", alignItems: "center", gap: 2 }}>
+        <div
+          className="chrome-pill"
+          style={{ padding: 4, display: "flex", alignItems: "center", gap: 2 }}
+        >
           <button
             type="button"
             className="icon-btn"
@@ -1175,7 +1315,6 @@ export function App() {
         </button>
       </div>
 
-      {/* 右侧垂直工具条 */}
       <div
         className="chrome-pill"
         onPointerDown={(e) => e.stopPropagation()}
@@ -1238,7 +1377,9 @@ export function App() {
           <MessageSquarePlus size={16} />
         </button>
 
-        <div style={{ width: 20, height: 1, background: "var(--chrome-border)", margin: "2px 0" }} />
+        <div
+          style={{ width: 20, height: 1, background: "var(--chrome-border)", margin: "2px 0" }}
+        />
 
         <button
           type="button"
@@ -1251,7 +1392,6 @@ export function App() {
         </button>
       </div>
 
-      {/* 右下：缩放 · 主题 */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{
@@ -1290,9 +1430,21 @@ export function App() {
               }}
             >
               {[
-                { label: "放大", kbd: "+", action: () => setViewport((v) => ({ ...v, zoom: Math.min(2.2, v.zoom * 1.2) })) },
-                { label: "缩小", kbd: "-", action: () => setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.2) })) },
-                { label: "缩放至 100%", kbd: "⇧0", action: () => setViewport((v) => ({ ...v, zoom: 1 })) },
+                {
+                  label: "放大",
+                  kbd: "+",
+                  action: () => setViewport((v) => ({ ...v, zoom: Math.min(2.2, v.zoom * 1.2) })),
+                },
+                {
+                  label: "缩小",
+                  kbd: "-",
+                  action: () => setViewport((v) => ({ ...v, zoom: Math.max(0.18, v.zoom / 1.2) })),
+                },
+                {
+                  label: "缩放至 100%",
+                  kbd: "⇧0",
+                  action: () => setViewport((v) => ({ ...v, zoom: 1 })),
+                },
                 { label: "适配全览", kbd: "⇧1", action: zoomToFitAll },
                 {
                   label: "聚焦选中",
@@ -1344,8 +1496,6 @@ export function App() {
         </button>
       </div>
 
-      {/* === 渐进式按需面板 === */}
-
       {designOpen && (
         <DesignSystemCard
           tokens={workspace.tokens}
@@ -1382,37 +1532,20 @@ export function App() {
           onSelectComment={focusComment}
           onCreateComment={handleCreateComment}
           onReplyComment={(cid, body) => {
-            const now = new Date().toISOString();
-            updateWorkspace((prev) => ({
-              ...prev,
-              comments: prev.comments.map((c) =>
-                c.id === cid
-                  ? {
-                      ...c,
-                      updatedAt: now,
-                      messages: [...c.messages, { id: `m-${Date.now()}`, author: "human", authorName: "你", body, createdAt: now }],
-                    }
-                  : c,
-              ),
-            }));
+            void replyComment(cid, body);
           }}
           onToggleResolve={(cid) => {
-            updateWorkspace((prev) => ({
-              ...prev,
-              comments: prev.comments.map((c) =>
-                c.id === cid
-                  ? { ...c, status: c.status === "open" ? "resolved" : "open", updatedAt: new Date().toISOString() }
-                  : c,
-              ),
-            }));
+            void toggleResolveComment(cid);
           }}
           onDeleteComment={(cid) => {
-            updateWorkspace((prev) => ({
-              ...prev,
-              comments: prev.comments.filter((c) => c.id !== cid),
-            }));
+            void deleteComment(cid);
             if (activeCommentId === cid) setActiveCommentId(null);
-            showToast("已删除批注", { label: "撤销", onClick: undo });
+            showToast("已删除批注", {
+              label: "撤销",
+              onClick: () => {
+                void undoComments();
+              },
+            });
           }}
           onCancelDraft={() => setDraftCommentAnchor(null)}
         />
@@ -1466,7 +1599,10 @@ export function App() {
       )}
 
       {feedbackModalOpen && (
-        <AgentSyncModal openCommentsCount={openCommentsCount} onClose={() => setFeedbackModalOpen(false)} />
+        <AgentSyncModal
+          openCommentsCount={openCommentsCount}
+          onClose={() => setFeedbackModalOpen(false)}
+        />
       )}
 
       {walkthroughSteps && walkthroughSteps.length > 0 && (

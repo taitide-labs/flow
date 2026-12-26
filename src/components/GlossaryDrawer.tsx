@@ -54,17 +54,41 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 600 }}>
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            fontSize: 13.5,
+            fontWeight: 600,
+          }}
+        >
           <BookOpen size={15} style={{ color: "var(--brand)" }} />
           <span>领域词典</span>
         </div>
-        <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} data-tip="关闭" data-tip-side="bottom" onClick={onClose}>
+        <button
+          type="button"
+          className="icon-btn"
+          style={{ width: 28, height: 28 }}
+          data-tip="关闭"
+          data-tip-side="bottom"
+          onClick={onClose}
+        >
           <X size={15} />
         </button>
       </div>
 
       <div style={{ position: "relative" }}>
-        <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--ink-muted)" }} />
+        <Search
+          size={13}
+          style={{
+            position: "absolute",
+            left: 10,
+            top: "50%",
+            transform: "translateY(-50%)",
+            color: "var(--ink-muted)",
+          }}
+        />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -94,9 +118,24 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
               gap: 6,
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 6,
+              }}
+            >
               <strong style={{ fontSize: 13.5, letterSpacing: "-0.01em" }}>{item.term}</strong>
-              <span style={{ fontSize: 10, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 6px", borderRadius: 5 }}>
+              <span
+                style={{
+                  fontSize: 10,
+                  color: "var(--ink-muted)",
+                  background: "var(--chrome-hover)",
+                  padding: "2px 6px",
+                  borderRadius: 5,
+                }}
+              >
                 {item.context}
               </span>
             </div>
@@ -107,7 +146,9 @@ export const GlossaryDrawer: React.FC<GlossaryDrawerProps> = ({
               </div>
             )}
 
-            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>{item.definition}</p>
+            <p style={{ margin: 0, fontSize: 12, lineHeight: 1.55, color: "var(--ink-secondary)" }}>
+              {item.definition}
+            </p>
 
             {item.linkedNodeIds.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 2 }}>

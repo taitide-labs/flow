@@ -30,7 +30,6 @@
     .ah-topbar { padding: 10px 14px !important; }
   }
 
-  /* 左栏：对话列表（独立滚动，不被中栏撑动） */
   .ah-sidebar {
     background: var(--fl-surface);
     border-right: 1px solid var(--fl-border);
@@ -128,7 +127,6 @@
     color: var(--fl-muted);
   }
 
-  /* 中栏：对话流与输入框（顶栏与输入框固定，仅对话流内部滚动） */
   .ah-main {
     display: flex;
     flex-direction: column;
@@ -268,7 +266,6 @@
     gap: 8px;
   }
 
-  /* 右栏：代码差异 / 终端（顶部 Tab 与底部审批条固定，仅主体内部滚动） */
   .ah-workbench {
     border-left: 1px solid var(--fl-border);
     background: var(--fl-surface);
@@ -375,7 +372,6 @@
 </style>
 
 <div class="ah-shell">
-  <!-- 左侧栏：对话列表 -->
   <aside class="ah-sidebar" data-flow-id="sessions.list" data-flow-view="rm-session-list">
     <div class="ah-brand">
       <div class="ah-brand-left">
@@ -444,7 +440,6 @@
     </div>
   </aside>
 
-  <!-- 中间栏：对话记录与输入 -->
   <main class="ah-main">
     <header class="ah-topbar">
       <div>
@@ -548,7 +543,6 @@
     </div>
   </main>
 
-  <!-- 右侧栏：代码差异 / 终端 -->
   <aside class="ah-workbench" data-flow-id="workbench.panel">
     <div class="ah-wb-tabs">
       <div class="ah-tab-group" role="tablist">
@@ -558,7 +552,6 @@
       <span class="fl-badge fl-num">+14 −4</span>
     </div>
 
-    <!-- 差异视图 -->
     <div class="ah-wb-body" id="pane-diff" data-flow-id="workbench.diff" data-flow-view="rm-diff-view">
       <div class="ah-diff-file">
         <div class="ah-diff-head">
@@ -589,7 +582,6 @@
       </div>
     </div>
 
-    <!-- 终端视图 -->
     <div class="ah-wb-body is-hidden" id="pane-terminal" data-flow-id="workbench.terminal" data-flow-view="rm-terminal-stream">
       <div class="ah-term">
         <div class="ah-term-dim">$ bun test tests/retry.spec.ts</div>

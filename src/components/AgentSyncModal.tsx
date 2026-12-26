@@ -74,16 +74,41 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
           <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
             <FileText size={16} style={{ color: "var(--brand)" }} />
             <span style={{ fontSize: 14, fontWeight: 600 }}>导出反馈</span>
-            <span className="tabular" style={{ fontSize: 11, color: "var(--ink-muted)", background: "var(--chrome-hover)", padding: "2px 7px", borderRadius: 999 }}>
+            <span
+              className="tabular"
+              style={{
+                fontSize: 11,
+                color: "var(--ink-muted)",
+                background: "var(--chrome-hover)",
+                padding: "2px 7px",
+                borderRadius: 999,
+              }}
+            >
               {openCommentsCount}
             </span>
           </div>
-          <button type="button" className="icon-btn" style={{ width: 28, height: 28 }} onClick={onClose} data-tip="关闭" data-tip-side="bottom">
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 28, height: 28 }}
+            onClick={onClose}
+            data-tip="关闭"
+            data-tip-side="bottom"
+          >
             <X size={15} />
           </button>
         </div>
 
-        <div className="thin-scroll" style={{ padding: 16, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+        <div
+          className="thin-scroll"
+          style={{
+            padding: 16,
+            overflowY: "auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
           <div
             style={{
               borderRadius: 10,
@@ -111,12 +136,24 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
               <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-secondary)" }}>
                 待处理意见
               </span>
               <div style={{ display: "flex", gap: 6 }}>
-                <button type="button" className="pill-btn is-active" style={{ height: 30, fontSize: 12 }} onClick={downloadMarkdown}>
+                <button
+                  type="button"
+                  className="pill-btn is-active"
+                  style={{ height: 30, fontSize: 12 }}
+                  onClick={downloadMarkdown}
+                >
                   <Download size={13} /> 下载
                 </button>
                 <button

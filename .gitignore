@@ -1,4 +1,7 @@
 node_modules/
 dist/
+dist-cli/
+artifacts/
 .DS_Store
 *.log
+.rumdl_cache/

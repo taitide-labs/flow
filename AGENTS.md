@@ -1,24 +1,3 @@
-# Flow — Agent Collaboration Contract (AX)
-
-This repository contains a live **Flow** visual requirements & Event Modeling canvas backed by plain files in `.flow/`.
-
-## How External Agents Collaborate with the Human
-
-1. **Inspect current state & open decisions**:
-   ```bash
-   bun run flow status
-   bun run flow comments --open
-   bun run flow context
-   ```
-2. **Edit screens with minimal tokens**:
-   - Edit semantic HTML fragments directly in `.flow/screens/*.html`.
-   - Do **not** include `<!DOCTYPE>`, CSS resets, or theme variables — Flow injects `.flow/tokens.json` (`--fl-*` variables and `.fl-btn`, `.fl-badge`, `.fl-card`, `.fl-input`) automatically.
-   - Annotate interactive triggers with `data-flow-id="<id>" data-flow-command="<commandNodeId>"` and projected views with `data-flow-id="<id>" data-flow-view="<readModelNodeId>"`.
-3. **Update Event Modeling & Ubiquitous Language**:
-   - Edit `.flow/model.json` (Commands, Domain Events, Read Models, Automations, GWT acceptance specs, and DOM bindings).
-   - Edit `.flow/glossary.json` to keep Ubiquitous Language consistent.
-4. **Resolve human comments**:
-   ```bash
-   bun run flow comment resolve cmt-1 --reply "Implemented opt-in verification toggle in ApproveDiff."
-   ```
-   Any file saved in `.flow/` streams to the human's canvas over WebSocket in <50ms.
+- mise 是统一命令网关，所有校验与构建任务通过 `mise run <task>` 调度；非必要不阅读工具链配置文件。
+- 源码文件严禁保留代码注释；架构与设计权衡决策统一记录在 `docs/adr/`。
+- 画布前端遵循单写入者原则，仅通过 `/api/comments` 变更批注数据，禁止写回 `.flow/project.json`、`tokens.json`、`model.json` 或 `glossary.json`。

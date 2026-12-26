@@ -11,7 +11,13 @@ import {
   ScanEye,
   Zap,
 } from "lucide-react";
-import type { EventHotspot, EventModel, EventNode, EventNodeKind, FlowComment } from "@shared/types";
+import type {
+  EventHotspot,
+  EventModel,
+  EventNode,
+  EventNodeKind,
+  FlowComment,
+} from "@shared/types";
 import type { EventBoardLayout } from "@/canvas/eventLayout";
 
 export type ResizeCorner = "nw" | "ne" | "sw" | "se";
@@ -108,7 +114,7 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
   onHoverNode,
   onStartWalkthrough,
 }) => {
-  const orderedSlices = [...model.slices].sort((a, b) => a.order - b.order);
+  const orderedSlices = model.slices.toSorted((a, b) => a.order - b.order);
   const hotspots = model.hotspots ?? [];
   const scale = layout.scale;
   const labelColW = Math.round(116 * scale);
@@ -134,7 +140,14 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
     return map;
   }, [comments]);
 
-  const topLanes: { key: string; title: string; y: number; h: number; tint?: string; accent?: string }[] = [
+  const topLanes: {
+    key: string;
+    title: string;
+    y: number;
+    h: number;
+    tint?: string;
+    accent?: string;
+  }[] = [
     {
       key: "automation",
       title: "自动化",
@@ -176,7 +189,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
         onSelectBoard();
       }}
     >
-      {/* 顶部栏（与界面帧完全统一的选中态样式） */}
       <div
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -217,7 +229,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
         </div>
       </div>
 
-      {/* 画板容器（选中态高亮边框与界面帧完全统一） */}
       <div
         style={{
           position: "relative",
@@ -233,7 +244,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           transition: "border-color 140ms ease, box-shadow 140ms ease",
         }}
       >
-        {/* 顶部边缘拖动热区 */}
         <div
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -251,7 +261,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           }}
         />
 
-        {/* 上三层泳道 */}
         {topLanes.map((lane) => (
           <div
             key={lane.key}
@@ -276,14 +285,19 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 alignItems: "center",
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 600, color: lane.accent ?? "var(--ink-secondary)" }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: lane.accent ?? "var(--ink-secondary)",
+                }}
+              >
                 {lane.title}
               </span>
             </div>
           </div>
         ))}
 
-        {/* 底层领域事件流泳道 */}
         {layout.eventStreams.map((stream, idx) => (
           <div
             key={stream.name}
@@ -293,7 +307,8 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
               top: stream.y - model.y,
               width: "100%",
               height: stream.height,
-              borderTop: idx === 0 ? "1.5px solid var(--em-evt-border)" : "1px dashed var(--chrome-border)",
+              borderTop:
+                idx === 0 ? "1.5px solid var(--em-evt-border)" : "1px dashed var(--chrome-border)",
               background:
                 idx % 2 === 0
                   ? "color-mix(in oklch, var(--em-evt-bg) 22%, transparent)"
@@ -318,7 +333,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           </div>
         ))}
 
-        {/* 切片列 */}
         {orderedSlices.map((slice) => {
           const box = layout.slices[slice.id];
           if (!box) return null;
@@ -333,7 +347,8 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 top: 0,
                 width: box.width,
                 height: box.height,
-                borderRight: "1px dashed color-mix(in oklch, var(--chrome-border) 85%, transparent)",
+                borderRight:
+                  "1px dashed color-mix(in oklch, var(--chrome-border) 85%, transparent)",
                 pointerEvents: "none",
               }}
             >
@@ -369,7 +384,13 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                   >
                     0{slice.order}
                   </span>
-                  <span style={{ fontSize: Math.round(12.5 * Math.max(0.92, scale)), fontWeight: 600, color: "var(--ink)" }}>
+                  <span
+                    style={{
+                      fontSize: Math.round(12.5 * Math.max(0.92, scale)),
+                      fontWeight: 600,
+                      color: "var(--ink)",
+                    }}
+                  >
                     {slice.title}
                   </span>
                 </div>
@@ -395,7 +416,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           );
         })}
 
-        {/* 事件节点卡片 */}
         {model.nodes.map((node: EventNode) => {
           const box = layout.nodes[node.id];
           if (!box) return null;
@@ -449,7 +469,8 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                       ? "0 6px 14px rgba(0,0,0,0.08)"
                       : "0 1px 2px rgba(0,0,0,0.04)",
                 opacity: isDimmed ? 0.24 : isVisited && !isActive ? 0.72 : 1,
-                transform: isHovered || isNodeSelected || isPulsing ? "translateY(-1px)" : "translateY(0)",
+                transform:
+                  isHovered || isNodeSelected || isPulsing ? "translateY(-1px)" : "translateY(0)",
                 transition:
                   "opacity 200ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease",
                 display: "flex",
@@ -458,7 +479,14 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                 zIndex: isPulsing ? 8 : isNodeSelected ? 6 : isHovered ? 5 : 2,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 6,
+                }}
+              >
                 <span
                   style={{
                     display: "inline-flex",
@@ -474,14 +502,33 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                   {meta.label}
                 </span>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 5, color: meta.ink, opacity: 0.74 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5,
+                    color: meta.ink,
+                    opacity: 0.74,
+                  }}
+                >
                   {node.domBindings.length > 0 && (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}>
+                    <span
+                      style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10 }}
+                    >
                       <Link2 size={10} />
                     </span>
                   )}
                   {openComments > 0 && (
-                    <span className="tabular" style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 10, color: "var(--brand)" }}>
+                    <span
+                      className="tabular"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 2,
+                        fontSize: 10,
+                        color: "var(--brand)",
+                      }}
+                    >
                       <MessageSquare size={10} />
                       {openComments}
                     </span>
@@ -519,17 +566,19 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
                       .slice(0, 2)
                       .map((f) => f.name)
                       .join(" · ")
-                  : node.aggregate ?? ""}
+                  : (node.aggregate ?? "")}
               </div>
             </button>
           );
         })}
 
-        {/* 风险热点便签 */}
         {hotspots.map((hs) => {
           const targetBox = layout.nodes[hs.targetNodeId];
           if (!targetBox) return null;
-          const isDimmed = activeNodeIds !== null && !activeNodeIds.has(hs.targetNodeId) && !(visitedNodeIds?.has(hs.targetNodeId));
+          const isDimmed =
+            activeNodeIds !== null &&
+            !activeNodeIds.has(hs.targetNodeId) &&
+            !visitedNodeIds?.has(hs.targetNodeId);
           const replyCount = commentCountByHotspot[hs.id] ?? 0;
 
           return (
@@ -586,7 +635,6 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           );
         })}
 
-        {/* 四角缩放热区 */}
         {(
           [
             { corner: "nw", style: { left: 0, top: 0, cursor: "nwse-resize" } },
@@ -614,14 +662,18 @@ export const EventModelBoard: React.FC<EventModelBoardProps> = ({
           >
             {corner === "se" && (
               <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                <path d="M10.5 3.5L3.5 10.5M10.5 7.5L7.5 10.5" stroke="var(--ink-muted)" strokeWidth="1.5" strokeLinecap="round" />
+                <path
+                  d="M10.5 3.5L3.5 10.5M10.5 7.5L7.5 10.5"
+                  stroke="var(--ink-muted)"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
               </svg>
             )}
           </div>
         ))}
       </div>
 
-      {/* 与界面帧 100% 统一的选中后右上角浮动操作条 */}
       {isSelected && (
         <div
           className="chrome-surface"

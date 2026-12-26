@@ -1,29 +1,53 @@
 {
-  "name": "flow",
+  "name": "@taitide/flow",
   "version": "0.1.0",
-  "private": true,
-  "type": "module",
+  "description": "Agent-native visual requirements, live responsive HTML prototype, and Event Modeling canvas.",
+  "keywords": [
+    "ai-agent",
+    "event-modeling",
+    "flow",
+    "prototype",
+    "spec"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/taitide-labs/flow.git"
+  },
   "bin": {
-    "flow": "./cli/flow.ts"
+    "flow": "./dist-cli/flow.js"
+  },
+  "files": [
+    "dist",
+    "dist-cli",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "dev": "bun run scripts/dev.ts",
     "dev:web": "vite --port 5173",
-    "dev:server": "bun --watch server/index.ts",
-    "build": "tsc --noEmit && vite build",
+    "dev:server": "bun --watch cli/flow.ts dev --no-open",
+    "build:web": "vite build",
+    "build:cli": "bun build cli/flow.ts --target node --format esm --outfile dist-cli/flow.js",
+    "build": "bun run build:web && bun run build:cli",
+    "prepack": "bun run build",
     "flow": "bun run cli/flow.ts",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "lucide-react": "^0.511.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test --only-failures"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
   }
