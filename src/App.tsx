@@ -46,7 +46,8 @@ interface Viewport {
 
 interface ToastState {
   message: string;
-  undoAction?: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 const EMPTY_COMMENTS: FlowComment[] = [];
@@ -98,10 +99,10 @@ export function App() {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const iframeMapRef = useRef<Record<string, HTMLIFrameElement | null>>({});
 
-  const showToast = useCallback((message: string, undoAction?: () => void) => {
-    setToast({ message, undoAction });
+  const showToast = useCallback((message: string, action?: { label: string; onClick: () => void }) => {
+    setToast({ message, actionLabel: action?.label, onAction: action?.onClick });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), undoAction ? 4500 : 2400);
+    toastTimerRef.current = setTimeout(() => setToast(null), action ? 4800 : 2400);
   }, []);
 
   const applyCursorZoom = useCallback((cursorX: number, cursorY: number, deltaY: number) => {
@@ -276,8 +277,27 @@ export function App() {
     return map;
   }, [workspace?.comments]);
 
-  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、双指缩放转发）
-  // 注意：页面交互模式下点击按钮纯粹运行 HTML 原型本身，不再抢占触发推演弹窗！
+  const [lastTriggeredNodeId, setLastTriggeredNodeId] = useState<string | null>(null);
+  const triggerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 页面交互模式下点击原型按钮：不打断原型操作，仅柔和高亮对应事件链路并提供一键分步演示入口
+  const notifyPrototypeTrigger = useCallback(
+    (commandId: string) => {
+      if (!workspace) return;
+      const node = workspace.model.nodes.find((n) => n.id === commandId);
+      if (!node) return;
+      setLastTriggeredNodeId(commandId);
+      if (triggerTimerRef.current) clearTimeout(triggerTimerRef.current);
+      triggerTimerRef.current = setTimeout(() => setLastTriggeredNodeId(null), 4800);
+      showToast(`已触发「${node.title}」`, {
+        label: "分步演示",
+        onClick: () => startWalkthrough(commandId),
+      });
+    },
+    [workspace, showToast, startWalkthrough],
+  );
+
+  // 监听来自屏幕 iframe 的消息（DOM 悬停、DOM 批注点选、实时坐标、交互温和提示、双指缩放转发）
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
@@ -303,6 +323,8 @@ export function App() {
         setDesignOpen(false);
         setSelectedEventNodeId(null);
         setActiveCommentId(null);
+      } else if (msg.type === "flow:trigger" && typeof msg.commandId === "string") {
+        notifyPrototypeTrigger(msg.commandId);
       } else if (msg.type === "flow:wheelZoom" && typeof msg.screenId === "string") {
         const iframe = iframeMapRef.current[msg.screenId];
         const canvasEl = canvasRef.current;
@@ -318,7 +340,7 @@ export function App() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applyCursorZoom]);
+  }, [applyCursorZoom, notifyPrototypeTrigger]);
 
   const walkthroughState = useMemo(() => {
     if (!walkthroughSteps || walkthroughSteps.length === 0) return null;
@@ -358,6 +380,7 @@ export function App() {
     }
     if (hoveredEventNodeId) seeds.push(hoveredEventNodeId);
     if (selectedEventNodeId) seeds.push(selectedEventNodeId);
+    if (lastTriggeredNodeId) seeds.push(lastTriggeredNodeId);
 
     if (seeds.length === 0) return null;
     const sub = collectCausalSubgraph(workspace.model, seeds);
@@ -366,7 +389,7 @@ export function App() {
       visitedNodeIds: null as Set<string> | null,
       visitedEdgeIds: null as Set<string> | null,
     };
-  }, [workspace, walkthroughState, hoveredDom, hoveredEventNodeId, selectedEventNodeId, nodeNameByFlowIdByScreen]);
+  }, [workspace, walkthroughState, hoveredDom, hoveredEventNodeId, selectedEventNodeId, lastTriggeredNodeId, nodeNameByFlowIdByScreen]);
 
   const highlightedFlowIdsByScreen = useMemo(() => {
     const out: Record<string, string[]> = {};
@@ -869,6 +892,14 @@ export function App() {
               }}
               onToggleXRay={() => setXray((v) => !v)}
               onFocusScreen={() => zoomToScreen(screen.id)}
+              onHoverFlowNode={setHoveredEventNodeId}
+              onSelectFlowNode={(nodeId) => {
+                setSelectedEventNodeId(nodeId);
+                setSelectedBoard(true);
+                setSelectedScreenId(null);
+                setCommentsOpen(false);
+                setDesignOpen(false);
+              }}
               onTriggerWalkthrough={startWalkthrough}
               onSelectComment={(cid) => {
                 const found = workspace.comments.find((c) => c.id === cid);
@@ -1381,7 +1412,7 @@ export function App() {
               comments: prev.comments.filter((c) => c.id !== cid),
             }));
             if (activeCommentId === cid) setActiveCommentId(null);
-            showToast("已删除批注", undo);
+            showToast("已删除批注", { label: "撤销", onClick: undo });
           }}
           onCancelDraft={() => setDraftCommentAnchor(null)}
         />
@@ -1491,11 +1522,11 @@ export function App() {
           }}
         >
           <span>{toast.message}</span>
-          {toast.undoAction && (
+          {toast.actionLabel && toast.onAction && (
             <button
               type="button"
               onClick={() => {
-                toast.undoAction?.();
+                toast.onAction?.();
                 setToast(null);
               }}
               style={{
@@ -1507,7 +1538,7 @@ export function App() {
                 padding: 0,
               }}
             >
-              撤销
+              {toast.actionLabel}
             </button>
           )}
         </div>

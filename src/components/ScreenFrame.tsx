@@ -48,6 +48,8 @@ interface ScreenFrameProps {
   onToggleCommentMode: () => void;
   onToggleXRay: () => void;
   onFocusScreen: () => void;
+  onHoverFlowNode: (nodeId: string | null) => void;
+  onSelectFlowNode: (nodeId: string) => void;
   onTriggerWalkthrough: (nodeId: string) => void;
   onSelectComment: (commentId: string) => void;
   onRegisterIframe: (screenId: string, el: HTMLIFrameElement | null) => void;
@@ -90,6 +92,8 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
   onToggleCommentMode,
   onToggleXRay,
   onFocusScreen,
+  onHoverFlowNode,
+  onSelectFlowNode,
   onTriggerWalkthrough,
   onSelectComment,
   onRegisterIframe,
@@ -420,7 +424,64 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
             />
           )}
 
-          {/* X-Ray 透视标签（命令标签可直接点击启动分步推演，与普通页面交互完全解耦！） */}
+          {/* 选择模式下：悬停页面上任意绑定了命令/视图的元素，即时高亮连线到下方事件建模；点击定位该事件，拖拽仍移动画面 */}
+          {!pointerIntoIframe &&
+            !xray &&
+            Object.entries(flowRects).map(([flowId, rect]) => {
+              const binding = nodeNameByFlowId[flowId];
+              if (!binding || !rect.visible) return null;
+              const isCmd = binding.kind === "command";
+              // 命令按钮优先置于视图区域上层，确保按钮热区永远可精准悬停与点击
+              return (
+                <div
+                  key={`hotspot-bind-${flowId}`}
+                  data-flow-bind-node={binding.nodeId}
+                  onMouseEnter={() => onHoverFlowNode(binding.nodeId)}
+                  onMouseLeave={() => onHoverFlowNode(null)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onToggleInteract();
+                  }}
+                  onPointerDown={(e) => {
+                    if (tool === "pan") return;
+                    e.stopPropagation();
+                    const sx = e.clientX;
+                    const sy = e.clientY;
+                    let dragged = false;
+                    const onMove = (mv: PointerEvent) => {
+                      if (Math.hypot(mv.clientX - sx, mv.clientY - sy) > 5) {
+                        dragged = true;
+                        window.removeEventListener("pointermove", onMove);
+                      }
+                    };
+                    const onUp = () => {
+                      window.removeEventListener("pointermove", onMove);
+                      window.removeEventListener("pointerup", onUp);
+                      if (!dragged) {
+                        onSelectFlowNode(binding.nodeId);
+                      }
+                    };
+                    window.addEventListener("pointermove", onMove);
+                    window.addEventListener("pointerup", onUp);
+                    onDragStart(e);
+                  }}
+                  data-tip={`${isCmd ? "命令" : "视图"}：${binding.title}`}
+                  style={{
+                    position: "absolute",
+                    left: rect.x,
+                    top: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    zIndex: isCmd ? 7 : 4,
+                    background: "transparent",
+                  }}
+                />
+              );
+            })}
+
+          {/* X-Ray 透视标签（悬停高亮连线，点击命令启动分步演示 / 点击视图定位节点） */}
           {xray &&
             Object.entries(flowRects).map(([flowId, rect]) => {
               const binding = nodeNameByFlowId[flowId];
@@ -430,9 +491,12 @@ export const ScreenFrame: React.FC<ScreenFrameProps> = ({
                 <button
                   key={flowId}
                   type="button"
+                  onMouseEnter={() => onHoverFlowNode(binding.nodeId)}
+                  onMouseLeave={() => onHoverFlowNode(null)}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onTriggerWalkthrough(binding.nodeId);
+                    if (isCmd) onTriggerWalkthrough(binding.nodeId);
+                    else onSelectFlowNode(binding.nodeId);
                   }}
                   style={{
                     position: "absolute",
