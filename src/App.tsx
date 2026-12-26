@@ -396,6 +396,11 @@ export function App() {
     if (!el || !isCanvasReady) return;
 
     const onWheel = (e: WheelEvent) => {
+      // 任何悬浮面板、抽屉、弹窗、遮罩层或工具栏内部滚轮绝不穿透到底层画布
+      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) {
+        return;
+      }
+
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const rect = el.getBoundingClientRect();
@@ -403,7 +408,7 @@ export function App() {
         return;
       }
 
-      if (tool === "interact" || interactiveScreenId) {
+      if (e.target instanceof HTMLIFrameElement && (tool === "interact" || interactiveScreenId)) {
         return;
       }
 
@@ -417,10 +422,12 @@ export function App() {
 
     let lastGestureScale = 1;
     const onGestureStart = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) return;
       e.preventDefault();
       lastGestureScale = 1;
     };
     const onGestureChange = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(".chrome-surface, .chrome-pill, [data-flow-overlay]")) return;
       e.preventDefault();
       const ge = e as unknown as { scale?: number; clientX?: number; clientY?: number };
       const scale = ge.scale ?? 1;

@@ -37,6 +37,8 @@ export const AgentSyncModal: React.FC<AgentSyncModalProps> = ({ openCommentsCoun
 
   return (
     <div
+      data-flow-overlay="true"
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={onClose}
       style={{
         position: "fixed",

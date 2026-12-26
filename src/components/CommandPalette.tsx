@@ -178,6 +178,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
+      data-flow-overlay="true"
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={onClose}
       onKeyDown={handleKeyDown}
       style={{

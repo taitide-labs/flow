@@ -148,6 +148,11 @@ button {
   border: 1px solid var(--chrome-border);
   box-shadow: var(--chrome-shadow);
   border-radius: var(--r-lg);
+  overscroll-behavior: contain;
+}
+
+.thin-scroll {
+  overscroll-behavior: contain;
 }
 
 .icon-btn {
