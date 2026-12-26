@@ -1,0 +1,97 @@
+[
+  {
+    "id": "term-harness",
+    "term": "Harness",
+    "aliases": [
+      "Agent Runtime",
+      "Execution Shell"
+    ],
+    "context": "Core Runtime",
+    "definition": "The deterministic control loop surrounding an LLM: manages sessions, sandboxed tools, event persistence, and human approval gates.",
+    "linkedNodeIds": [
+      "cmd-create-session",
+      "cmd-send-message",
+      "auto-agent-loop",
+      "auto-sandbox-exec"
+    ]
+  },
+  {
+    "id": "term-session",
+    "term": "Session",
+    "aliases": [
+      "Workspace Thread",
+      "Conversation"
+    ],
+    "context": "Session Lifecycle",
+    "definition": "A durable, isolated working thread tied to a repository worktree, conversation history, and patch queue.",
+    "linkedNodeIds": [
+      "cmd-create-session",
+      "evt-session-created",
+      "rm-session-list"
+    ]
+  },
+  {
+    "id": "term-turn",
+    "term": "Turn",
+    "aliases": [
+      "Agent Step",
+      "Execution Cycle"
+    ],
+    "context": "Conversation",
+    "definition": "One bounded reasoning-and-tool cycle initiated by a UserMessageSubmitted event until the assistant yields or hits an ApprovalGate.",
+    "linkedNodeIds": [
+      "cmd-send-message",
+      "evt-message-submitted",
+      "auto-agent-loop",
+      "evt-turn-streamed",
+      "cmd-interrupt-turn"
+    ]
+  },
+  {
+    "id": "term-toolcall",
+    "term": "ToolCall",
+    "aliases": [
+      "Sandbox Action"
+    ],
+    "context": "Execution",
+    "definition": "A structured invocation emitted by the model (shell command, file read, or patch proposal) executed by SandboxExecutor.",
+    "linkedNodeIds": [
+      "evt-tool-requested",
+      "auto-sandbox-exec",
+      "evt-terminal-chunk",
+      "rm-terminal-stream"
+    ]
+  },
+  {
+    "id": "term-patch",
+    "term": "Patch",
+    "aliases": [
+      "Diff",
+      "Change Set"
+    ],
+    "context": "Workspace",
+    "definition": "An atomic unified diff proposed by an agent that remains staged until explicitly approved or rejected by a human decision-maker.",
+    "linkedNodeIds": [
+      "evt-diff-proposed",
+      "rm-diff-view",
+      "cmd-approve-diff",
+      "evt-patch-applied",
+      "cmd-reject-diff"
+    ]
+  },
+  {
+    "id": "term-gate",
+    "term": "ApprovalGate",
+    "aliases": [
+      "Human Checkpoint"
+    ],
+    "context": "Governance",
+    "definition": "A mandatory pause boundary where high-impact side effects wait for explicit human sign-off on desktop or mobile.",
+    "linkedNodeIds": [
+      "auto-agent-loop",
+      "evt-diff-proposed",
+      "cmd-approve-diff",
+      "cmd-reject-diff"
+    ]
+  }
+]

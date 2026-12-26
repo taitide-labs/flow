@@ -1,0 +1,75 @@
+[
+  {
+    "id": "cmt-1",
+    "targetType": "dom",
+    "screenId": "workspace-main",
+    "flowId": "diff.approve",
+    "selector": "[data-flow-id=\"diff.approve\"]",
+    "elementTag": "button",
+    "elementText": "Approve & Apply",
+    "anchorX": 0.91,
+    "anchorY": 0.92,
+    "category": "decision",
+    "status": "open",
+    "messages": [
+      {
+        "id": "m-1",
+        "author": "human",
+        "authorName": "Founder",
+        "body": "After approving a patch, should we auto-run affected tests in the right Terminal tab, or keep it opt-in?",
+        "createdAt": "2026-12-26T15:12:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-26T15:12:00.000Z",
+    "updatedAt": "2026-12-26T15:12:00.000Z"
+  },
+  {
+    "id": "cmt-2",
+    "targetType": "dom",
+    "screenId": "workspace-main",
+    "flowId": "composer.send",
+    "selector": "[data-flow-id=\"composer.send\"]",
+    "elementTag": "button",
+    "elementText": "Send",
+    "anchorX": 0.62,
+    "anchorY": 0.91,
+    "category": "change",
+    "status": "open",
+    "messages": [
+      {
+        "id": "m-2",
+        "author": "human",
+        "authorName": "Founder",
+        "body": "Support steering mid-turn: if the agent is currently running, Send should queue a steer message instead of blocking input.",
+        "createdAt": "2026-12-26T15:24:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-26T15:24:00.000Z",
+    "updatedAt": "2026-12-26T15:24:00.000Z"
+  },
+  {
+    "id": "cmt-3",
+    "targetType": "event_node",
+    "eventNodeId": "auto-agent-loop",
+    "category": "decision",
+    "status": "resolved",
+    "messages": [
+      {
+        "id": "m-3",
+        "author": "human",
+        "authorName": "Founder",
+        "body": "Ensure file mutations always pass through an ApprovalGate before touching the user's primary branch.",
+        "createdAt": "2026-12-26T14:50:00.000Z"
+      },
+      {
+        "id": "m-4",
+        "author": "agent",
+        "authorName": "Claude Code",
+        "body": "Updated AgentLoopRunner GWT spec and wired DiffPatchProposed -> DiffInspector -> ApproveDiff across both Desktop and Mobile screens.",
+        "createdAt": "2026-12-26T14:52:00.000Z"
+      }
+    ],
+    "createdAt": "2026-12-26T14:50:00.000Z",
+    "updatedAt": "2026-12-26T14:52:00.000Z"
+  }
+]

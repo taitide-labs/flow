@@ -1,0 +1,36 @@
+{
+  "id": "agent-harness",
+  "name": "Agent Harness",
+  "summary": "Multi-surface coding agent harness with live terminal execution, diff approval gates, and full Event Modeling contract.",
+  "updatedAt": "2026-12-26T08:20:41.779Z",
+  "designSystemPosition": {
+    "x": 1900,
+    "y": 80
+  },
+  "screens": [
+    {
+      "id": "workspace-main",
+      "title": "Workspace · Main",
+      "route": "/sessions/:id",
+      "description": "Three-column desktop harness: session sidebar, streaming agent conversation & composer, and live Diff/Terminal workbench.",
+      "file": "screens/workspace-main.html",
+      "breakpoint": "desktop",
+      "deviceChrome": "desktop",
+      "shell": "shared",
+      "x": 320,
+      "y": 140
+    },
+    {
+      "id": "mobile-companion",
+      "title": "Mobile · On-Call Approval",
+      "route": "/m/sessions/:id",
+      "description": "Responsive mobile view for monitoring active turns, inspecting patch hunks, and approving high-risk actions away from keyboard.",
+      "file": "screens/mobile-companion.html",
+      "breakpoint": "mobile",
+      "deviceChrome": "mobile",
+      "shell": "shared",
+      "x": 1430,
+      "y": 80
+    }
+  ]
+}

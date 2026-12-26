@@ -1,0 +1,651 @@
+<style>
+  .ah-shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr) 410px;
+    min-height: 100vh;
+    background: var(--fl-bg);
+  }
+  @media (max-width: 1020px) {
+    .ah-shell { grid-template-columns: 220px minmax(0, 1fr); }
+    .ah-workbench { grid-column: 1 / -1; border-left: none !important; border-top: 1px solid var(--fl-border); }
+  }
+  @media (max-width: 640px) {
+    .ah-shell { grid-template-columns: 1fr; }
+    .ah-sidebar { border-right: none !important; border-bottom: 1px solid var(--fl-border); }
+  }
+
+  /* Left Rail: Sessions */
+  .ah-sidebar {
+    background: var(--fl-surface);
+    border-right: 1px solid var(--fl-border);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    gap: 12px;
+  }
+  .ah-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px;
+  }
+  .ah-brand-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+  }
+  .ah-logo {
+    width: 22px;
+    height: 22px;
+    border-radius: var(--fl-radius-sm);
+    background: var(--fl-accent);
+    color: var(--fl-accent-fg);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .ah-section-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--fl-muted);
+    padding: 0 6px;
+  }
+  .ah-session-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ah-session-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 10px;
+    border-radius: var(--fl-radius-md);
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    width: 100%;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .ah-session-item:hover { background: var(--fl-surface-subtle); }
+  .ah-session-item.is-active {
+    background: var(--fl-bg);
+    border-color: var(--fl-border);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+  .ah-session-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ah-session-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ah-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 99px;
+    flex-shrink: 0;
+  }
+  .ah-dot-warn { background: var(--fl-warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fl-warning) 20%, transparent); }
+  .ah-dot-live { background: var(--fl-accent); }
+  .ah-dot-done { background: var(--fl-success); }
+  .ah-session-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--fl-muted);
+  }
+
+  /* Center: Conversation & Composer */
+  .ah-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--fl-bg);
+  }
+  .ah-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--fl-border);
+    position: sticky;
+    top: 0;
+    background: color-mix(in srgb, var(--fl-bg) 90%, transparent);
+    backdrop-filter: blur(8px);
+    z-index: 5;
+  }
+  .ah-topbar-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .ah-topbar-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--fl-muted);
+  }
+  .ah-stream {
+    flex: 1;
+    padding: 18px 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ah-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ah-msg-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--fl-muted);
+  }
+  .ah-msg-author {
+    font-weight: 600;
+    color: var(--fl-text);
+  }
+  .ah-user-bubble {
+    background: var(--fl-surface-subtle);
+    border: 1px solid var(--fl-border);
+    border-radius: var(--fl-radius-md);
+    padding: 11px 14px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .ah-tool-card {
+    background: var(--fl-surface);
+    border: 1px solid var(--fl-border);
+    border-radius: var(--fl-radius-md);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ah-tool-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .ah-tool-cmd {
+    font-family: var(--fl-font-mono);
+    font-size: 11.5px;
+    color: var(--fl-text);
+  }
+  .ah-assistant-text {
+    font-size: 13px;
+    line-height: 1.62;
+    color: var(--fl-text);
+  }
+  .ah-assistant-text p { margin: 0 0 8px; }
+  .ah-assistant-text p:last-child { margin-bottom: 0; }
+  .ah-gate-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--fl-radius-md);
+    border: 1px solid color-mix(in srgb, var(--fl-warning) 35%, var(--fl-border));
+    background: color-mix(in srgb, var(--fl-warning) 8%, var(--fl-surface));
+    font-size: 12px;
+  }
+  .ah-composer-wrap {
+    position: sticky;
+    bottom: 0;
+    padding: 12px 18px 16px;
+    background: linear-gradient(to top, var(--fl-bg) 82%, transparent);
+  }
+  .ah-composer {
+    border: 1px solid var(--fl-border);
+    background: var(--fl-surface);
+    border-radius: var(--fl-radius-lg);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  }
+  .ah-composer textarea {
+    width: 100%;
+    border: none;
+    background: transparent;
+    resize: none;
+    outline: none;
+    font-size: 13px;
+    min-height: 44px;
+    line-height: 1.5;
+  }
+  .ah-composer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Right Workbench: Diff / Terminal */
+  .ah-workbench {
+    border-left: 1px solid var(--fl-border);
+    background: var(--fl-surface);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .ah-wb-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--fl-border);
+    gap: 8px;
+  }
+  .ah-tab-group {
+    display: inline-flex;
+    background: var(--fl-surface-subtle);
+    padding: 3px;
+    border-radius: var(--fl-radius-sm);
+    gap: 2px;
+  }
+  .ah-tab {
+    border: none;
+    background: transparent;
+    color: var(--fl-muted);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: calc(var(--fl-radius-sm) - 1px);
+    cursor: pointer;
+  }
+  .ah-tab.is-active {
+    background: var(--fl-bg);
+    color: var(--fl-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .ah-wb-body {
+    flex: 1;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ah-diff-file {
+    border: 1px solid var(--fl-border);
+    border-radius: var(--fl-radius-md);
+    overflow: hidden;
+    background: var(--fl-bg);
+  }
+  .ah-diff-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--fl-border);
+    background: var(--fl-surface);
+    font-family: var(--fl-font-mono);
+    font-size: 11.5px;
+  }
+  .ah-diff-lines {
+    font-family: var(--fl-font-mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+    padding: 6px 0;
+    overflow-x: auto;
+  }
+  .ah-line { padding: 0 10px; white-space: pre; }
+  .ah-line-del { background: color-mix(in srgb, var(--fl-danger) 11%, transparent); color: var(--fl-danger); }
+  .ah-line-add { background: color-mix(in srgb, var(--fl-success) 12%, transparent); color: var(--fl-success); }
+  .ah-line-ctx { color: var(--fl-muted); }
+  .ah-diff-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    border-top: 1px solid var(--fl-border);
+    background: var(--fl-bg);
+    margin-top: auto;
+  }
+  .ah-term {
+    background: #0D1017;
+    color: #D8DEE9;
+    border-radius: var(--fl-radius-md);
+    padding: 12px;
+    font-family: var(--fl-font-mono);
+    font-size: 11.5px;
+    line-height: 1.7;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ah-term-ok { color: #34D399; }
+  .ah-term-dim { color: #7C879C; }
+  .ah-term-accent { color: #60A5FA; }
+  .is-hidden { display: none !important; }
+</style>
+
+<div class="ah-shell">
+  <!-- Left Column: Sessions -->
+  <aside class="ah-sidebar" data-flow-id="sessions.list" data-flow-view="rm-session-list">
+    <div class="ah-brand">
+      <div class="ah-brand-left">
+        <span class="ah-logo">H</span>
+        <span>Harness</span>
+      </div>
+      <button
+        class="fl-btn fl-btn-primary"
+        data-flow-id="sessions.create"
+        data-flow-command="cmd-create-session"
+        id="btn-new-session"
+      >+ New</button>
+    </div>
+
+    <input class="fl-input" type="search" placeholder="Filter sessions..." aria-label="Filter sessions" />
+
+    <div class="ah-section-label">Active Worktrees</div>
+    <div class="ah-session-list" id="session-list">
+      <button class="ah-session-item is-active" data-session="s1">
+        <div class="ah-session-top">
+          <span class="ah-session-title">Fix flaky websocket retry</span>
+          <span class="ah-dot ah-dot-warn" title="Awaiting approval"></span>
+        </div>
+        <div class="ah-session-meta">
+          <span class="fl-mono">wt/ws-retry</span>
+          <span class="fl-num">1 patch</span>
+        </div>
+      </button>
+
+      <button class="ah-session-item" data-session="s2">
+        <div class="ah-session-top">
+          <span class="ah-session-title">Migrate event store to SQLite</span>
+          <span class="ah-dot ah-dot-live" title="Running"></span>
+        </div>
+        <div class="ah-session-meta">
+          <span class="fl-mono">wt/sqlite-log</span>
+          <span class="fl-num">Turn 6</span>
+        </div>
+      </button>
+
+      <button class="ah-session-item" data-session="s3">
+        <div class="ah-session-top">
+          <span class="ah-session-title">Add OAuth PKCE callback</span>
+          <span class="ah-dot ah-dot-done" title="Merged"></span>
+        </div>
+        <div class="ah-session-meta">
+          <span class="fl-mono">main</span>
+          <span class="fl-num">2h ago</span>
+        </div>
+      </button>
+    </div>
+
+    <div class="ah-section-label" style="margin-top: 8px;">Recent</div>
+    <div class="ah-session-list">
+      <button class="ah-session-item" data-session="s4">
+        <div class="ah-session-top">
+          <span class="ah-session-title">Audit sandbox PTY cleanup</span>
+        </div>
+        <div class="ah-session-meta">
+          <span class="fl-mono">wt/pty-guard</span>
+          <span class="fl-num">Yesterday</span>
+        </div>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Center Column: Conversation & Prompt Composer -->
+  <main class="ah-main">
+    <header class="ah-topbar">
+      <div>
+        <div class="ah-topbar-title">Fix flaky websocket retry</div>
+        <div class="ah-topbar-meta">
+          <span class="fl-mono">wt/ws-retry</span>
+          <span>·</span>
+          <span class="fl-num">38.4k / 200k ctx</span>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span class="fl-badge fl-badge-warn">Approval Gate</span>
+        <span class="fl-badge fl-badge-accent">gate-writes</span>
+      </div>
+    </header>
+
+    <section class="ah-stream" id="chat-stream" data-flow-id="chat.stream" data-flow-view="rm-message-feed">
+      <article class="ah-msg">
+        <div class="ah-msg-head">
+          <span class="ah-msg-author">You</span>
+          <span class="fl-num">15:08</span>
+        </div>
+        <div class="ah-user-bubble">
+          WebSocket reconnects occasionally storm the gateway after sleep/wake. Add capped exponential backoff with jitter and verify with unit tests.
+        </div>
+      </article>
+
+      <article class="ah-msg">
+        <div class="ah-msg-head">
+          <span class="ah-msg-author">Harness Agent</span>
+          <span class="fl-badge">Turn 3</span>
+          <span class="fl-num">15:09</span>
+        </div>
+
+        <div class="ah-tool-card">
+          <div class="ah-tool-row">
+            <span class="ah-tool-cmd">read_file src/runtime/retry.ts</span>
+            <span class="fl-badge fl-badge-success">142 lines</span>
+          </div>
+          <div class="ah-tool-row">
+            <span class="ah-tool-cmd">bun test tests/retry.spec.ts</span>
+            <span class="fl-badge fl-badge-success">12 passed · 184ms</span>
+          </div>
+        </div>
+
+        <div class="ah-assistant-text">
+          <p>
+            Found the root cause in <code>src/runtime/retry.ts</code>: reconnect delay multiplied linearly without an upper bound or random jitter, causing synchronized reconnect spikes.
+          </p>
+          <p>
+            I staged a minimal patch capping backoff at <code>15,000ms</code> with full decorrelated jitter and added deterministic seed tests. Review the hunk in the Diff panel to apply.
+          </p>
+        </div>
+
+        <div class="ah-gate-banner">
+          <div>
+            <strong>Patch #p-204 staged</strong> · <span class="fl-mono">src/runtime/retry.ts</span> (<span class="fl-num">+14 −4</span>)
+          </div>
+          <span class="fl-badge fl-badge-warn">Awaiting decision</span>
+        </div>
+      </article>
+
+      <article class="ah-msg">
+        <div class="ah-msg-head">
+          <span class="ah-msg-author">Verification Trace</span>
+          <span class="fl-num">15:10</span>
+        </div>
+        <div class="ah-tool-card">
+          <div class="ah-tool-row">
+            <span class="ah-tool-cmd">Invariant: maxDelayMs &lt;= 15_000</span>
+            <span class="fl-badge fl-badge-success">Verified</span>
+          </div>
+          <div class="ah-tool-row">
+            <span class="ah-tool-cmd">Invariant: zero concurrent timers on wake</span>
+            <span class="fl-badge fl-badge-success">Verified</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <div class="ah-composer-wrap">
+      <div class="ah-composer" data-flow-id="composer.form">
+        <textarea
+          id="prompt-input"
+          data-flow-id="composer.input"
+          placeholder="Steer turn, request follow-up, or reference @file..."
+        ></textarea>
+        <div class="ah-composer-bar">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="fl-badge">Claude Sonnet / Neon</span>
+            <span class="fl-badge">⌘↵</span>
+          </div>
+          <button
+            class="fl-btn fl-btn-primary"
+            id="btn-send"
+            data-flow-id="composer.send"
+            data-flow-command="cmd-send-message"
+          >Send</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right Column: Diff & Terminal Workbench -->
+  <aside class="ah-workbench" data-flow-id="workbench.panel">
+    <div class="ah-wb-tabs">
+      <div class="ah-tab-group" role="tablist">
+        <button class="ah-tab is-active" id="tab-diff" data-tab="diff" role="tab">Diff (1)</button>
+        <button class="ah-tab" id="tab-terminal" data-tab="terminal" role="tab">Terminal</button>
+      </div>
+      <span class="fl-badge fl-num">+14 −4</span>
+    </div>
+
+    <!-- Diff Pane -->
+    <div class="ah-wb-body" id="pane-diff" data-flow-id="workbench.diff" data-flow-view="rm-diff-view">
+      <div class="ah-diff-file">
+        <div class="ah-diff-head">
+          <span>src/runtime/retry.ts</span>
+          <span class="fl-badge fl-badge-warn" id="patch-status">Pending</span>
+        </div>
+        <div class="ah-diff-lines">
+          <div class="ah-line ah-line-ctx">  export function nextRetryDelay(attempt: number) {</div>
+          <div class="ah-line ah-line-del">-   return attempt * 1000;</div>
+          <div class="ah-line ah-line-add">+   const cap = 15_000;</div>
+          <div class="ah-line ah-line-add">+   const base = Math.min(cap, 400 * 2 ** attempt);</div>
+          <div class="ah-line ah-line-add">+   const jitter = Math.floor(Math.random() * base * 0.4);</div>
+          <div class="ah-line ah-line-add">+   return Math.min(cap, base + jitter);</div>
+          <div class="ah-line ah-line-ctx">  }</div>
+        </div>
+      </div>
+
+      <div class="ah-diff-file">
+        <div class="ah-diff-head">
+          <span>tests/retry.spec.ts</span>
+          <span class="fl-badge fl-badge-success">+2 tests</span>
+        </div>
+        <div class="ah-diff-lines">
+          <div class="ah-line ah-line-add">+ test("caps reconnect backoff at 15s", () =&gt; {</div>
+          <div class="ah-line ah-line-add">+   expect(nextRetryDelay(12)).toBeLessThanOrEqual(15_000);</div>
+          <div class="ah-line ah-line-add">+ });</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Terminal Pane -->
+    <div class="ah-wb-body is-hidden" id="pane-terminal" data-flow-id="workbench.terminal" data-flow-view="rm-terminal-stream">
+      <div class="ah-term">
+        <div class="ah-term-dim">$ bun test tests/retry.spec.ts</div>
+        <div class="ah-term-accent">bun test v1.5.0</div>
+        <div class="ah-term-ok">✓ caps reconnect backoff at 15s [1.2ms]</div>
+        <div class="ah-term-ok">✓ avoids thundering herd on wake [2.4ms]</div>
+        <div class="ah-term-ok">✓ cancels timer on manual disconnect [0.8ms]</div>
+        <div class="ah-term-dim">──────────────────────────────────</div>
+        <div class="ah-term-ok">12 pass · 0 fail · 184ms</div>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button
+          class="fl-btn fl-btn-danger-ghost"
+          id="btn-stop"
+          data-flow-id="terminal.interrupt"
+          data-flow-command="cmd-interrupt-turn"
+        >Interrupt (SIGINT)</button>
+      </div>
+    </div>
+
+    <div class="ah-diff-actions">
+      <button
+        class="fl-btn fl-btn-danger-ghost"
+        id="btn-reject"
+        data-flow-id="diff.reject"
+        data-flow-command="cmd-reject-diff"
+      >Reject</button>
+      <button
+        class="fl-btn fl-btn-success"
+        id="btn-approve"
+        data-flow-id="diff.approve"
+        data-flow-command="cmd-approve-diff"
+      >Approve &amp; Apply</button>
+    </div>
+  </aside>
+</div>
+
+<script>
+  (() => {
+    const tabDiff = document.getElementById("tab-diff");
+    const tabTerm = document.getElementById("tab-terminal");
+    const paneDiff = document.getElementById("pane-diff");
+    const paneTerm = document.getElementById("pane-terminal");
+
+    const activateTab = (name) => {
+      const isDiff = name === "diff";
+      tabDiff.classList.toggle("is-active", isDiff);
+      tabTerm.classList.toggle("is-active", !isDiff);
+      paneDiff.classList.toggle("is-hidden", !isDiff);
+      paneTerm.classList.toggle("is-hidden", isDiff);
+    };
+    tabDiff?.addEventListener("click", () => activateTab("diff"));
+    tabTerm?.addEventListener("click", () => activateTab("terminal"));
+
+    document.querySelectorAll(".ah-session-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".ah-session-item").forEach((i) => i.classList.remove("is-active"));
+        el.classList.add("is-active");
+      });
+    });
+
+    const sendBtn = document.getElementById("btn-send");
+    const input = document.getElementById("prompt-input");
+    const stream = document.getElementById("chat-stream");
+    sendBtn?.addEventListener("click", () => {
+      const text = (input.value || "").trim() || "Run full integration tests after applying the patch.";
+      const item = document.createElement("article");
+      item.className = "ah-msg";
+      item.innerHTML = `<div class="ah-msg-head"><span class="ah-msg-author">You</span><span class="fl-num">Just now</span></div><div class="ah-user-bubble"></div>`;
+      item.querySelector(".ah-user-bubble").textContent = text;
+      stream.appendChild(item);
+      input.value = "";
+      item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    const patchStatus = document.getElementById("patch-status");
+    document.getElementById("btn-approve")?.addEventListener("click", () => {
+      if (patchStatus) {
+        patchStatus.textContent = "Applied";
+        patchStatus.className = "fl-badge fl-badge-success";
+      }
+    });
+    document.getElementById("btn-reject")?.addEventListener("click", () => {
+      if (patchStatus) {
+        patchStatus.textContent = "Rejected";
+        patchStatus.className = "fl-badge";
+      }
+    });
+  })();
+</script>

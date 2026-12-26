@@ -1,0 +1,30 @@
+{
+  "name": "flow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "flow": "./cli/flow.ts"
+  },
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "dev:web": "vite --port 5173",
+    "dev:server": "bun --watch server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "flow": "bun run cli/flow.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

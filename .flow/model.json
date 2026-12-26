@@ -1,0 +1,814 @@
+{
+  "x": 80,
+  "y": 1060,
+  "slices": [
+    {
+      "id": "slice-sessions",
+      "order": 1,
+      "title": "Session Lifecycle",
+      "pattern": "state_change",
+      "screenIds": [
+        "workspace-main"
+      ]
+    },
+    {
+      "id": "slice-prompt",
+      "order": 2,
+      "title": "Prompt & Agent Turn",
+      "pattern": "automation",
+      "screenIds": [
+        "workspace-main",
+        "mobile-companion"
+      ]
+    },
+    {
+      "id": "slice-execution",
+      "order": 3,
+      "title": "Tool & Terminal Stream",
+      "pattern": "automation",
+      "screenIds": [
+        "workspace-main"
+      ]
+    },
+    {
+      "id": "slice-approval",
+      "order": 4,
+      "title": "Patch & Human Approval",
+      "pattern": "state_change",
+      "screenIds": [
+        "workspace-main",
+        "mobile-companion"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "cmd-create-session",
+      "sliceId": "slice-sessions",
+      "kind": "command",
+      "title": "CreateSession",
+      "summary": "Starts a new isolated harness session bound to a git worktree and model profile.",
+      "aggregate": "Session",
+      "fields": [
+        {
+          "name": "workspacePath",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "modelId",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "branchMode",
+          "type": "'inherit' | 'worktree'",
+          "required": false
+        }
+      ],
+      "gwt": [
+        {
+          "id": "gwt-create-1",
+          "title": "Initialize clean worktree session",
+          "given": [
+            "Repository has clean HEAD on main"
+          ],
+          "when": "CreateSession(branchMode='worktree')",
+          "then": [
+            "SessionCreated emitted with new sessionId",
+            "SessionList prepends active item"
+          ],
+          "status": "approved"
+        }
+      ],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "sessions.create",
+          "role": "trigger",
+          "label": "New Session"
+        }
+      ],
+      "terms": [
+        "Session",
+        "Harness"
+      ]
+    },
+    {
+      "id": "evt-session-created",
+      "sliceId": "slice-sessions",
+      "kind": "event",
+      "title": "SessionCreated",
+      "summary": "Persisted immutable record that a workspace session has been provisioned.",
+      "aggregate": "Session",
+      "fields": [
+        {
+          "name": "sessionId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "worktreeRef",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "createdAt",
+          "type": "timestamp",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "Session"
+      ]
+    },
+    {
+      "id": "rm-session-list",
+      "sliceId": "slice-sessions",
+      "kind": "read_model",
+      "title": "SessionList",
+      "summary": "Left-rail projection of active and archived sessions with live turn badges.",
+      "aggregate": "Session",
+      "fields": [
+        {
+          "name": "items",
+          "type": "SessionSummary[]",
+          "required": true
+        },
+        {
+          "name": "unreadApprovals",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "sessions.list",
+          "role": "view",
+          "label": "Sessions Rail"
+        }
+      ],
+      "terms": [
+        "Session"
+      ]
+    },
+    {
+      "id": "cmd-send-message",
+      "sliceId": "slice-prompt",
+      "kind": "command",
+      "title": "SendMessage",
+      "summary": "Submits human intent and optional file/DOM context into the active session.",
+      "aggregate": "Conversation",
+      "fields": [
+        {
+          "name": "sessionId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "attachments",
+          "type": "ContextRef[]",
+          "required": false
+        }
+      ],
+      "gwt": [
+        {
+          "id": "gwt-send-1",
+          "title": "Queue message while idle",
+          "given": [
+            "Session status is idle"
+          ],
+          "when": "SendMessage(text='Fix flaky websocket retry')",
+          "then": [
+            "UserMessageSubmitted emitted",
+            "AgentLoopRunner starts Turn #4"
+          ],
+          "status": "approved"
+        },
+        {
+          "id": "gwt-send-2",
+          "title": "Steer running turn without cancelling",
+          "given": [
+            "Turn #4 is currently executing a tool"
+          ],
+          "when": "SendMessage(text='Keep backoff under 2s')",
+          "then": [
+            "UserMessageSubmitted emitted with steer=true",
+            "Injected before next model step"
+          ],
+          "status": "proposed"
+        }
+      ],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "composer.send",
+          "role": "trigger",
+          "label": "Send Button"
+        },
+        {
+          "screenId": "mobile-companion",
+          "flowId": "mobile.send",
+          "role": "trigger",
+          "label": "Mobile Send"
+        }
+      ],
+      "terms": [
+        "Turn",
+        "Harness"
+      ]
+    },
+    {
+      "id": "evt-message-submitted",
+      "sliceId": "slice-prompt",
+      "kind": "event",
+      "title": "UserMessageSubmitted",
+      "summary": "Human prompt committed to the session event log.",
+      "aggregate": "Conversation",
+      "fields": [
+        {
+          "name": "messageId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "sessionId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "Session",
+        "Turn"
+      ]
+    },
+    {
+      "id": "auto-agent-loop",
+      "sliceId": "slice-prompt",
+      "kind": "automation",
+      "title": "AgentLoopRunner",
+      "summary": "Orchestrates LLM reasoning turns, emits tool calls, and respects approval gates.",
+      "aggregate": "Runtime",
+      "fields": [
+        {
+          "name": "maxSteps",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "approvalPolicy",
+          "type": "'auto' | 'gate-writes'",
+          "required": true
+        }
+      ],
+      "gwt": [
+        {
+          "id": "gwt-loop-1",
+          "title": "Pause before mutating files",
+          "given": [
+            "approvalPolicy is gate-writes"
+          ],
+          "when": "Agent proposes file patch",
+          "then": [
+            "DiffPatchProposed emitted",
+            "Turn pauses in awaiting_approval"
+          ],
+          "status": "approved"
+        }
+      ],
+      "domBindings": [],
+      "terms": [
+        "Turn",
+        "ApprovalGate",
+        "Harness"
+      ]
+    },
+    {
+      "id": "evt-turn-streamed",
+      "sliceId": "slice-prompt",
+      "kind": "event",
+      "title": "AssistantTurnStreamed",
+      "summary": "Incremental assistant tokens, reasoning steps, and structured tool summaries.",
+      "aggregate": "Conversation",
+      "fields": [
+        {
+          "name": "turnId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "delta",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "tokenUsage",
+          "type": "TokenMetrics",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "Turn"
+      ]
+    },
+    {
+      "id": "rm-message-feed",
+      "sliceId": "slice-prompt",
+      "kind": "read_model",
+      "title": "MessageFeed",
+      "summary": "Center-column chronological stream of user prompts, tool traces, and responses.",
+      "aggregate": "Conversation",
+      "fields": [
+        {
+          "name": "entries",
+          "type": "TimelineItem[]",
+          "required": true
+        },
+        {
+          "name": "isStreaming",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "chat.stream",
+          "role": "view",
+          "label": "Conversation Stream"
+        },
+        {
+          "screenId": "mobile-companion",
+          "flowId": "mobile.feed",
+          "role": "view",
+          "label": "Mobile Activity Feed"
+        }
+      ],
+      "terms": [
+        "Turn"
+      ]
+    },
+    {
+      "id": "evt-tool-requested",
+      "sliceId": "slice-execution",
+      "kind": "event",
+      "title": "ToolCallRequested",
+      "summary": "Agent requests sandboxed shell command or file mutation.",
+      "aggregate": "Execution",
+      "fields": [
+        {
+          "name": "callId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "tool",
+          "type": "'shell' | 'read' | 'patch'",
+          "required": true
+        },
+        {
+          "name": "args",
+          "type": "Record<string, unknown>",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "ToolCall"
+      ]
+    },
+    {
+      "id": "auto-sandbox-exec",
+      "sliceId": "slice-execution",
+      "kind": "automation",
+      "title": "SandboxExecutor",
+      "summary": "Runs commands inside PTY sandbox and streams stdout/stderr chunks.",
+      "aggregate": "Execution",
+      "fields": [
+        {
+          "name": "timeoutMs",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "ptyCols",
+          "type": "number",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "ToolCall",
+        "Harness"
+      ]
+    },
+    {
+      "id": "evt-terminal-chunk",
+      "sliceId": "slice-execution",
+      "kind": "event",
+      "title": "TerminalChunkEmitted",
+      "summary": "Structured PTY output frame with ANSI preservation and exit telemetry.",
+      "aggregate": "Execution",
+      "fields": [
+        {
+          "name": "callId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "stream",
+          "type": "'stdout' | 'stderr'",
+          "required": true
+        },
+        {
+          "name": "chunk",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "ToolCall"
+      ]
+    },
+    {
+      "id": "rm-terminal-stream",
+      "sliceId": "slice-execution",
+      "kind": "read_model",
+      "title": "TerminalStream",
+      "summary": "Right-workbench live terminal buffer synchronized to active tool calls.",
+      "aggregate": "Execution",
+      "fields": [
+        {
+          "name": "lines",
+          "type": "AnsiLine[]",
+          "required": true
+        },
+        {
+          "name": "exitCode",
+          "type": "number | null",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "workbench.terminal",
+          "role": "view",
+          "label": "Terminal Pane"
+        }
+      ],
+      "terms": [
+        "ToolCall"
+      ]
+    },
+    {
+      "id": "cmd-interrupt-turn",
+      "sliceId": "slice-execution",
+      "kind": "command",
+      "title": "InterruptTurn",
+      "summary": "Sends SIGINT to active sandbox process and cleanly halts the agent turn.",
+      "aggregate": "Execution",
+      "fields": [
+        {
+          "name": "sessionId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "turnId",
+          "type": "uuid",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "terminal.interrupt",
+          "role": "trigger",
+          "label": "Stop Process"
+        }
+      ],
+      "terms": [
+        "Turn",
+        "ToolCall"
+      ]
+    },
+    {
+      "id": "evt-diff-proposed",
+      "sliceId": "slice-approval",
+      "kind": "event",
+      "title": "DiffPatchProposed",
+      "summary": "Agent produced a unified diff patch awaiting human review.",
+      "aggregate": "Workspace",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "filesChanged",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "unifiedDiff",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "Patch",
+        "ApprovalGate"
+      ]
+    },
+    {
+      "id": "rm-diff-view",
+      "sliceId": "slice-approval",
+      "kind": "read_model",
+      "title": "DiffInspector",
+      "summary": "Hunk-level diff projection rendered in Desktop Workbench and Mobile Approval card.",
+      "aggregate": "Workspace",
+      "fields": [
+        {
+          "name": "files",
+          "type": "DiffFile[]",
+          "required": true
+        },
+        {
+          "name": "status",
+          "type": "'pending' | 'applied' | 'rejected'",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "workbench.diff",
+          "role": "view",
+          "label": "Diff Inspector"
+        },
+        {
+          "screenId": "mobile-companion",
+          "flowId": "mobile.diff",
+          "role": "view",
+          "label": "Mobile Diff Card"
+        }
+      ],
+      "terms": [
+        "Patch"
+      ]
+    },
+    {
+      "id": "cmd-approve-diff",
+      "sliceId": "slice-approval",
+      "kind": "command",
+      "title": "ApproveDiff",
+      "summary": "Human signs off on staged patch, applying changes atomically to workspace.",
+      "aggregate": "Workspace",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "runVerification",
+          "type": "boolean",
+          "required": false
+        }
+      ],
+      "gwt": [
+        {
+          "id": "gwt-approve-1",
+          "title": "Apply patch and re-run test suite",
+          "given": [
+            "Patch #p-204 is pending on src/runtime/retry.ts"
+          ],
+          "when": "ApproveDiff(patchId='p-204', runVerification=true)",
+          "then": [
+            "PatchApplied emitted",
+            "SandboxExecutor triggers bun test"
+          ],
+          "status": "proposed"
+        }
+      ],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "diff.approve",
+          "role": "trigger",
+          "label": "Approve & Apply"
+        },
+        {
+          "screenId": "mobile-companion",
+          "flowId": "mobile.approve",
+          "role": "trigger",
+          "label": "Mobile Approve"
+        }
+      ],
+      "terms": [
+        "Patch",
+        "ApprovalGate"
+      ]
+    },
+    {
+      "id": "evt-patch-applied",
+      "sliceId": "slice-approval",
+      "kind": "event",
+      "title": "PatchApplied",
+      "summary": "Patch committed cleanly to the session worktree.",
+      "aggregate": "Workspace",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "commitSha",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "gwt": [],
+      "domBindings": [],
+      "terms": [
+        "Patch"
+      ]
+    },
+    {
+      "id": "cmd-reject-diff",
+      "sliceId": "slice-approval",
+      "kind": "command",
+      "title": "RejectDiff",
+      "summary": "Rejects proposed patch with human rationale, feeding back into the next turn.",
+      "aggregate": "Workspace",
+      "fields": [
+        {
+          "name": "patchId",
+          "type": "uuid",
+          "required": true
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "gwt": [],
+      "domBindings": [
+        {
+          "screenId": "workspace-main",
+          "flowId": "diff.reject",
+          "role": "trigger",
+          "label": "Reject Patch"
+        },
+        {
+          "screenId": "mobile-companion",
+          "flowId": "mobile.reject",
+          "role": "trigger",
+          "label": "Mobile Reject"
+        }
+      ],
+      "terms": [
+        "Patch",
+        "ApprovalGate"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "cmd-create-session",
+      "to": "evt-session-created",
+      "kind": "emits"
+    },
+    {
+      "id": "e2",
+      "from": "evt-session-created",
+      "to": "rm-session-list",
+      "kind": "projects"
+    },
+    {
+      "id": "e3",
+      "from": "cmd-send-message",
+      "to": "evt-message-submitted",
+      "kind": "emits"
+    },
+    {
+      "id": "e4",
+      "from": "evt-message-submitted",
+      "to": "rm-message-feed",
+      "kind": "projects"
+    },
+    {
+      "id": "e5",
+      "from": "evt-message-submitted",
+      "to": "auto-agent-loop",
+      "kind": "automates"
+    },
+    {
+      "id": "e6",
+      "from": "auto-agent-loop",
+      "to": "evt-turn-streamed",
+      "kind": "emits"
+    },
+    {
+      "id": "e7",
+      "from": "evt-turn-streamed",
+      "to": "rm-message-feed",
+      "kind": "projects"
+    },
+    {
+      "id": "e8",
+      "from": "auto-agent-loop",
+      "to": "evt-tool-requested",
+      "kind": "emits"
+    },
+    {
+      "id": "e9",
+      "from": "evt-tool-requested",
+      "to": "auto-sandbox-exec",
+      "kind": "automates"
+    },
+    {
+      "id": "e10",
+      "from": "auto-sandbox-exec",
+      "to": "evt-terminal-chunk",
+      "kind": "emits"
+    },
+    {
+      "id": "e11",
+      "from": "evt-terminal-chunk",
+      "to": "rm-terminal-stream",
+      "kind": "projects"
+    },
+    {
+      "id": "e12",
+      "from": "cmd-interrupt-turn",
+      "to": "evt-terminal-chunk",
+      "kind": "emits",
+      "label": "SIGINT"
+    },
+    {
+      "id": "e13",
+      "from": "auto-agent-loop",
+      "to": "evt-diff-proposed",
+      "kind": "emits"
+    },
+    {
+      "id": "e14",
+      "from": "evt-diff-proposed",
+      "to": "rm-diff-view",
+      "kind": "projects"
+    },
+    {
+      "id": "e15",
+      "from": "cmd-approve-diff",
+      "to": "evt-patch-applied",
+      "kind": "emits"
+    },
+    {
+      "id": "e16",
+      "from": "evt-patch-applied",
+      "to": "rm-diff-view",
+      "kind": "projects"
+    },
+    {
+      "id": "e17",
+      "from": "cmd-reject-diff",
+      "to": "auto-agent-loop",
+      "kind": "triggers",
+      "label": "feedback"
+    }
+  ]
+}
