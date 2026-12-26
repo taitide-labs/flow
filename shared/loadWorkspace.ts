@@ -33,6 +33,88 @@ function defaultTokens(): DesignTokens {
   };
 }
 
+function normalizeModel(raw: Partial<EventModel>): EventModel {
+  const slices = Array.isArray(raw.slices)
+    ? raw.slices.map((s) => ({
+        id: s.id,
+        order: typeof s.order === "number" ? s.order : 1,
+        title: s.title ?? s.id,
+        pattern: s.pattern,
+        screenIds: Array.isArray(s.screenIds) ? s.screenIds : [],
+      }))
+    : [];
+
+  const nodes = Array.isArray(raw.nodes)
+    ? raw.nodes.map((n) => ({
+        id: n.id,
+        sliceId: n.sliceId,
+        kind: n.kind,
+        title: n.title ?? n.id,
+        summary: n.summary ?? "",
+        aggregate: n.aggregate,
+        fields: Array.isArray(n.fields) ? n.fields : [],
+        gwt: Array.isArray(n.gwt) ? n.gwt : [],
+        domBindings: Array.isArray(n.domBindings) ? n.domBindings : [],
+        terms: Array.isArray(n.terms) ? n.terms : [],
+      }))
+    : [];
+
+  const edges = Array.isArray(raw.edges) ? raw.edges : [];
+  const hotspots = Array.isArray(raw.hotspots) ? raw.hotspots : [];
+
+  return {
+    x: typeof raw.x === "number" ? raw.x : 80,
+    y: typeof raw.y === "number" ? raw.y : 980,
+    scale: typeof raw.scale === "number" ? raw.scale : undefined,
+    slices,
+    nodes,
+    edges,
+    hotspots,
+  };
+}
+
+function normalizeGlossary(raw: unknown): GlossaryTerm[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item, idx) => {
+    const g = item as Partial<GlossaryTerm>;
+    return {
+      id: g.id ?? `term-${idx + 1}`,
+      term: g.term ?? "",
+      aliases: Array.isArray(g.aliases) ? g.aliases : [],
+      context: g.context ?? "",
+      definition: g.definition ?? "",
+      linkedNodeIds: Array.isArray(g.linkedNodeIds) ? g.linkedNodeIds : [],
+    };
+  });
+}
+
+function normalizeTokens(raw: Partial<DesignTokens>): DesignTokens {
+  const base = defaultTokens();
+  const mode = raw.mode === "dark" ? "dark" : "light";
+  const accent = typeof raw.accent === "string" && raw.accent ? raw.accent : base.accent;
+  const neutralTint =
+    raw.neutralTint === "slate" || raw.neutralTint === "stone" || raw.neutralTint === "zinc"
+      ? raw.neutralTint
+      : base.neutralTint;
+
+  return {
+    name: raw.name ?? base.name,
+    mode,
+    accent,
+    accentName: raw.accentName ?? base.accentName,
+    neutralTint,
+    radius:
+      raw.radius === "sharp" || raw.radius === "soft" || raw.radius === "balanced"
+        ? raw.radius
+        : base.radius,
+    density:
+      raw.density === "compact" || raw.density === "comfortable" ? raw.density : base.density,
+    fontSans: raw.fontSans ?? base.fontSans,
+    fontMono: raw.fontMono ?? base.fontMono,
+    palette: raw.palette ?? buildPalette(mode, accent, neutralTint),
+  };
+}
+
 async function readJsonSafe<T>(
   flowDir: string,
   rel: string,
@@ -63,16 +145,11 @@ interface RawProjectConfig {
 export async function loadWorkspace(flowDir = resolveFlowDir()): Promise<FlowWorkspace> {
   const issues: ValidationIssue[] = [];
 
-  const [rawProject, tokens, model, glossary] = await Promise.all([
+  const [rawProject, rawTokens, rawModel, rawGlossary] = await Promise.all([
     readJsonSafe<RawProjectConfig>(flowDir, "project.json", { screens: [] }, issues),
-    readJsonSafe<DesignTokens>(flowDir, "tokens.json", defaultTokens(), issues),
-    readJsonSafe<EventModel>(
-      flowDir,
-      "model.json",
-      { x: 80, y: 980, slices: [], nodes: [], edges: [] },
-      issues,
-    ),
-    readJsonSafe<GlossaryTerm[]>(flowDir, "glossary.json", [], issues),
+    readJsonSafe<Partial<DesignTokens>>(flowDir, "tokens.json", {}, issues),
+    readJsonSafe<Partial<EventModel>>(flowDir, "model.json", {}, issues),
+    readJsonSafe<unknown>(flowDir, "glossary.json", [], issues),
   ]);
 
   const normalizedScreensMeta = (rawProject.screens ?? []).map(normalizeScreenMeta);
@@ -105,10 +182,10 @@ export async function loadWorkspace(flowDir = resolveFlowDir()): Promise<FlowWor
 
   const workspace: FlowWorkspace = {
     project,
-    tokens,
+    tokens: normalizeTokens(rawTokens),
     screens,
-    model,
-    glossary,
+    model: normalizeModel(rawModel),
+    glossary: normalizeGlossary(rawGlossary),
   };
 
   workspace.issues = [...issues, ...validateWorkspace(workspace)];

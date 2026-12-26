@@ -273,6 +273,32 @@ describe("static template compilation, validation, and markdown export", () => {
     ).toBe(true);
   });
 
+  test("normalizes omitted optional arrays in model and glossary", async () => {
+    const flowDir = await makeTempFlowDir();
+    await fs.writeFile(
+      path.join(flowDir, "model.json"),
+      JSON.stringify({
+        slices: [{ id: "s1", order: 1, title: "Auto", pattern: "automation" }],
+        nodes: [
+          { id: "auto-1", sliceId: "s1", kind: "automation", title: "Sync", summary: "Sync state" },
+        ],
+        edges: [],
+      }),
+    );
+    await fs.writeFile(
+      path.join(flowDir, "glossary.json"),
+      JSON.stringify([{ term: "Order", definition: "A purchase" }]),
+    );
+    const ws = await loadWorkspace(flowDir);
+    expect(ws.issues).toEqual([]);
+    expect(ws.model.nodes[0].fields).toEqual([]);
+    expect(ws.model.nodes[0].gwt).toEqual([]);
+    expect(ws.model.nodes[0].domBindings).toEqual([]);
+    expect(ws.model.nodes[0].terms).toEqual([]);
+    expect(ws.glossary[0].aliases).toEqual([]);
+    expect(ws.glossary[0].linkedNodeIds).toEqual([]);
+  });
+
   test("embeds workspace JSON safely into static HTML template", async () => {
     const flowDir = await makeTempFlowDir();
     const ws = await loadWorkspace(flowDir);
